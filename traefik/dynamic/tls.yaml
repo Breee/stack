@@ -1,0 +1,10 @@
+# Certificates only: Traefik cannot load certs from docker labels. Routes are labels on the app compose files.
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/server.crt
+        keyFile: /certs/server.key
+  certificates:
+    - certFile: /certs/wedding.crt
+      keyFile: /certs/wedding.key

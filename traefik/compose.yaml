@@ -1,0 +1,37 @@
+name: traefik
+
+# Shared reverse proxy. Apps join the external `proxy` network and route via
+# traefik labels on *.localhost. Create the network once: docker network create proxy
+services:
+  traefik:
+    image: "traefik:v3"
+    container_name: "traefik"
+    restart: unless-stopped
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=proxy"
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
+      - "--entryPoints.web.address=:80"
+      - "--entryPoints.websecure.address=:443"
+    ports:
+      - "127.0.0.1:80:80"
+      # HTTPS for LAN apps: set TRAEFIK_LAN_IP to the host's LAN address
+      - "${TRAEFIK_LAN_IP:-127.0.0.1}:443:443"
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./dynamic:/etc/traefik/dynamic:ro"
+      - "${TRAEFIK_CERTS_DIR:-../../kellerkind/local/certs}:/certs:ro"
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.traefik.rule=Host(`traefik.localhost`)"
+      - "traefik.http.routers.traefik.entrypoints=web"
+      - "traefik.http.services.traefik.loadbalancer.server.port=8080"
+
+networks:
+  proxy:
+    external: true
