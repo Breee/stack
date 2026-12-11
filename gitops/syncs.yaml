@@ -1,0 +1,24 @@
+# Declarative Arcane GitOps config. Applied by gitops/bootstrap.sh (idempotent).
+# Each sync deploys one compose file; Arcane pulls and redeploys on change.
+repositories:
+  - name: stack
+    url: https://github.com/Breee/stack
+  - name: ai
+    url: https://github.com/Breee/ai
+syncs:
+  - name: traefik
+    repo: stack
+    path: traefik/compose.yaml
+  - name: arcane            # recursive: Arcane updates itself from this repo
+    repo: stack
+    path: arcane/compose.yaml
+  - name: ai
+    project: langfuse   # matches `name:` in ai/docker/compose.yaml (adopts the running stack)
+    repo: ai
+    path: docker/compose.yaml
+defaults:
+  branch: main
+  interval: 5          # minutes
+  autoSync: true
+  syncDirectory: true
+  redeployPolicy: running
