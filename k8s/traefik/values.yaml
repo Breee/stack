@@ -13,3 +13,5 @@ providers:
     # NodePort has no LB address; report one so Argo CD marks Ingresses Healthy.
     ingressEndpoint:
       ip: 127.0.0.1
+    publishedService:
+      enabled: false
