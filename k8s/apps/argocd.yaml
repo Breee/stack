@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - ref: valuesRepo
+      repoURL: https://github.com/Breee/stack.git
+      targetRevision: HEAD
+    - repoURL: https://argoproj.github.io/argo-helm
+      targetRevision: 10.20.9
+      chart: argo-cd
+      helm:
+        releaseName: argocd
+        valueFiles:
+          - $valuesRepo/k8s/argocd/values.yaml
+    - repoURL: https://github.com/Breee/stack.git
+      targetRevision: HEAD
+      path: k8s/argocd/extra-manifests
+      directory:
+        recurse: true
+  destination:
+    name: in-cluster
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

@@ -3,6 +3,18 @@
   "extends": ["config:recommended", ":semanticCommits", ":dependencyDashboard", "docker:pinDigests"],
   "timezone": "Europe/Berlin",
   "platformAutomerge": true,
+  "argocd": {
+    "managerFilePatterns": ["/^k8s/apps/.+\\.yaml$/"]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "kind node image in cluster/kind.yaml",
+      "managerFilePatterns": ["/^cluster/kind\\.yaml$/"],
+      "matchStrings": ["image: (?<depName>kindest/node):(?<currentValue>v[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     { "matchUpdateTypes": ["minor", "patch", "digest", "pin"], "automerge": true },
     { "matchUpdateTypes": ["major"], "automerge": false }
