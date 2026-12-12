@@ -1,0 +1,42 @@
+# LiteLLM gateway. Values live in the ai repo (k8s/litellm); Postgres: litellm-postgres.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: litellm
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - ref: valuesRepo
+      repoURL: https://github.com/Breee/ai.git
+      targetRevision: HEAD
+    - repoURL: ghcr.io/berriai/litellm/chart
+      targetRevision: 1.113.3
+      chart: litellm
+      helm:
+        releaseName: litellm
+        valueFiles:
+          - $valuesRepo/k8s/litellm/values.yaml
+    - repoURL: https://github.com/Breee/ai.git
+      targetRevision: HEAD
+      path: k8s/litellm/extra-manifests
+      directory:
+        recurse: true
+  destination:
+    name: in-cluster
+    namespace: litellm
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

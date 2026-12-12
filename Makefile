@@ -28,8 +28,14 @@ secrets:
 	    echo "TRAEFIK_SESSION_SECRET='$$(openssl rand -hex 16)'"; } > $(SECRETS); \
 	  $(MAKE) -s password APPLY=0 || { rm -f $(SECRETS); exit 1; }; \
 	fi
+	@# Appended when missing, so older secrets files gain new entries. The LiteLLM master key
+	@# also encrypts stored credentials: never change it once the database holds data.
+	@umask 077; grep -q '^LITELLM_MASTER_KEY=' $(SECRETS) || echo "LITELLM_MASTER_KEY='sk-$$(openssl rand -hex 24)'" >> $(SECRETS); \
+	grep -q '^LITELLM_DB_PASSWORD=' $(SECRETS) || echo "LITELLM_DB_PASSWORD='$$(openssl rand -hex 24)'" >> $(SECRETS); \
+	grep -q '^OPENROUTER_API_KEY=' $(SECRETS) || { [ -n "$$OPENROUTER_API_KEY" ] || { echo "export OPENROUTER_API_KEY once for make secrets" >&2; exit 1; }; \
+	  echo "OPENROUTER_API_KEY='$$OPENROUTER_API_KEY'" >> $(SECRETS); }
 	@set -a; . $(SECRETS); set +a; \
-	for ns in dex argocd traefik; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
+	for ns in dex argocd traefik litellm; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
 	$(KUBECTL) -n dex create secret generic dex-secrets --from-literal=ADMIN_PASSWORD_HASH="$$ADMIN_PASSWORD_HASH" \
 	  --from-literal=ARGOCD_CLIENT_SECRET="$$ARGOCD_CLIENT_SECRET" --from-literal=TRAEFIK_CLIENT_SECRET="$$TRAEFIK_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
@@ -37,6 +43,12 @@ secrets:
 	  --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n traefik create secret generic traefik-oidc --from-literal=clientSecret="$$TRAEFIK_CLIENT_SECRET" \
 	  --from-literal=sessionSecret="$$TRAEFIK_SESSION_SECRET" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	$(KUBECTL) -n litellm create secret generic litellm-master-key-secret --from-literal=master-key="$$LITELLM_MASTER_KEY" \
+	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	$(KUBECTL) -n litellm create secret generic litellm-writer-secret --from-literal=username=litellm \
+	  --from-literal=password="$$LITELLM_DB_PASSWORD" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	$(KUBECTL) -n litellm create secret generic litellm-env --from-literal=OPENROUTER_API_KEY="$$OPENROUTER_API_KEY" \
+	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	echo "secrets applied"
 
 # Sets the Dex admin@localhost password (prompted, stored hashed only). Re-run anytime to change it.

@@ -17,8 +17,8 @@ services:
       - "--entryPoints.web.address=:80"
       - "--entryPoints.websecure.address=:443"
     ports:
-      - "127.0.0.1:80:80"
-      # HTTPS for LAN apps: set TRAEFIK_LAN_IP to the host's LAN address
+      # Port 80 and 127.0.0.1:443 belong to the kind cluster's traefik (cluster/kind.yaml).
+      # Only LAN HTTPS for remaining compose apps: set TRAEFIK_LAN_IP to the host's LAN address
       - "${TRAEFIK_LAN_IP:-127.0.0.1}:443:443"
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"

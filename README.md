@@ -7,7 +7,8 @@ project, deployable by hand or by [Arcane](https://getarcane.app) Git Sync
 | Project | What |
 |---|---|
 | `arcane/` | [Arcane](https://getarcane.app) UI at `http://arcane.localhost`; deploys the other projects via Git Sync |
-| `traefik/` | Shared reverse proxy on the external `proxy` network; routes `*.localhost` via docker labels |
+| `traefik/` | Reverse proxy on the external `proxy` network for remaining compose apps; LAN HTTPS only |
+| `cluster/`, `k8s/` | kind cluster `stack` (`make setup`): its traefik serves `*.localhost` on 127.0.0.1:80/443; Argo CD deploys `k8s/apps` (argocd, dex, traefik, litellm) |
 
 ## Bootstrap (once per host)
 

@@ -2,13 +2,11 @@ service:
   spec:
     type: NodePort
 ports:
-  # Service ports match the host ports so *.localhost:8080 also works in-cluster
-  # (CoreDNS rewrites *.localhost to this service).
+  # Service ports (80/443) match the host ports, so *.localhost URLs also work
+  # in-cluster (CoreDNS rewrites *.localhost to this service).
   web:
-    exposedPort: 8080
     nodePort: 30080
   websecure:
-    exposedPort: 8443
     nodePort: 30443
 ingressClass:
   isDefaultClass: true

@@ -4,11 +4,11 @@ configs:
   params:
     server.insecure: true
   cm:
-    url: http://argocd.localhost:8080
+    url: http://argocd.localhost
     admin.enabled: false
     oidc.config: |
       name: Dex
-      issuer: http://dex.localhost:8080
+      issuer: http://dex.localhost
       clientID: argocd
       clientSecret: $argocd-oidc:clientSecret
       requestedScopes: [openid, profile, email]

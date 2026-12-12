@@ -1,0 +1,13 @@
+# Public OCI Helm registry for the upstream LiteLLM chart (k8s/apps/litellm.yaml).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-litellm-chart
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  type: helm
+  name: litellm
+  url: ghcr.io/berriai/litellm/chart
+  enableOCI: "true"
