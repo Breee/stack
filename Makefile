@@ -1,12 +1,14 @@
+SHELL := bash
 # Chart versions come from k8s/apps/<app>.yaml (Renovate updates them there).
 chart = yq '.spec.sources[] | select(.chart) | $(1)' k8s/apps/$(2).yaml
 KUBECTL := kubectl --context kind-stack
-# Machine-only secrets (never in git): generated once, mode 600.
+# Machine-only secrets (never in git), mode 600. The admin password is stored only as a bcrypt hash.
 SECRETS := $(HOME)/.config/stack/secrets.env
+HASH := uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(10)).decode())'
 
-.PHONY: bootstrap secrets destroy
+.PHONY: setup secrets password destroy
 # One-time: cluster, secrets, traefik and Argo CD via helm, then Argo CD takes over from git.
-bootstrap:
+setup:
 	kind get clusters | grep -qx stack || kind create cluster --config cluster/kind.yaml
 	$(MAKE) secrets
 	@for app in traefik argocd; do \
@@ -17,17 +19,14 @@ bootstrap:
 	done
 	$(KUBECTL) apply -f k8s/root.yaml
 
-# Generates $(SECRETS) if missing and applies the cluster Secrets from it.
+# First run: asks for the Dex admin password and generates the client secrets. Then applies the cluster Secrets.
 secrets:
 	@if [ ! -f $(SECRETS) ]; then \
 	  mkdir -p $(dir $(SECRETS)); umask 077; \
-	  pw=$$(openssl rand -base64 18); \
-	  { echo "ADMIN_PASSWORD='$$pw'"; \
-	    echo "ADMIN_PASSWORD_HASH='$$(uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.argv[1].encode(),bcrypt.gensalt(10)).decode())' "$$pw")'"; \
-	    echo "ARGOCD_CLIENT_SECRET=$$(openssl rand -hex 24)"; \
-	    echo "TRAEFIK_CLIENT_SECRET=$$(openssl rand -hex 24)"; \
-	    echo "TRAEFIK_SESSION_SECRET=$$(openssl rand -hex 16)"; } > $(SECRETS); \
-	  echo "wrote $(SECRETS) (dex login: admin@localhost / ADMIN_PASSWORD)"; \
+	  { echo "ARGOCD_CLIENT_SECRET='$$(openssl rand -hex 24)'"; \
+	    echo "TRAEFIK_CLIENT_SECRET='$$(openssl rand -hex 24)'"; \
+	    echo "TRAEFIK_SESSION_SECRET='$$(openssl rand -hex 16)'"; } > $(SECRETS); \
+	  $(MAKE) -s password APPLY=0 || { rm -f $(SECRETS); exit 1; }; \
 	fi
 	@set -a; . $(SECRETS); set +a; \
 	for ns in dex argocd traefik; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
@@ -39,6 +38,17 @@ secrets:
 	$(KUBECTL) -n traefik create secret generic traefik-oidc --from-literal=clientSecret="$$TRAEFIK_CLIENT_SECRET" \
 	  --from-literal=sessionSecret="$$TRAEFIK_SESSION_SECRET" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	echo "secrets applied"
+
+# Sets the Dex admin@localhost password (prompted, stored hashed only). Re-run anytime to change it.
+APPLY ?= 1
+password:
+	@read -rsp "Dex password for admin@localhost: " p1; echo; read -rsp "Repeat: " p2; echo; \
+	[ -n "$$p1" ] || { echo "empty password" >&2; exit 1; }; \
+	[ "$$p1" = "$$p2" ] || { echo "passwords differ" >&2; exit 1; }; \
+	h=$$(printf %s "$$p1" | $(HASH)) || exit 1; unset p1 p2; \
+	umask 077; touch $(SECRETS); sed -i '/^ADMIN_PASSWORD/d' $(SECRETS); echo "ADMIN_PASSWORD_HASH='$$h'" >> $(SECRETS); \
+	echo "password hash stored in $(SECRETS)"
+	@if [ "$(APPLY)" = 1 ]; then $(MAKE) -s secrets && $(KUBECTL) -n dex rollout restart deploy/dex >/dev/null && echo "dex restarted"; fi
 
 destroy:
 	kind delete cluster --name stack
