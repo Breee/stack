@@ -22,8 +22,8 @@ secrets:
 	@if [ ! -f $(SECRETS) ]; then \
 	  mkdir -p $(dir $(SECRETS)); umask 077; \
 	  pw=$$(openssl rand -base64 18); \
-	  { echo "ADMIN_PASSWORD=$$pw"; \
-	    echo "ADMIN_PASSWORD_HASH=$$(uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.argv[1].encode(),bcrypt.gensalt(10)).decode())' "$$pw")"; \
+	  { echo "ADMIN_PASSWORD='$$pw'"; \
+	    echo "ADMIN_PASSWORD_HASH='$$(uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.argv[1].encode(),bcrypt.gensalt(10)).decode())' "$$pw")'"; \
 	    echo "ARGOCD_CLIENT_SECRET=$$(openssl rand -hex 24)"; \
 	    echo "TRAEFIK_CLIENT_SECRET=$$(openssl rand -hex 24)"; \
 	    echo "TRAEFIK_SESSION_SECRET=$$(openssl rand -hex 16)"; } > $(SECRETS); \
