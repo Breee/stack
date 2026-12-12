@@ -1,17 +1,44 @@
 # Chart versions come from k8s/apps/<app>.yaml (Renovate updates them there).
 chart = yq '.spec.sources[] | select(.chart) | $(1)' k8s/apps/$(2).yaml
+KUBECTL := kubectl --context kind-stack
+# Machine-only secrets (never in git): generated once, mode 600.
+SECRETS := $(HOME)/.config/stack/secrets.env
 
-.PHONY: bootstrap destroy
-# One-time: cluster, traefik and Argo CD via helm, then Argo CD takes over from git.
+.PHONY: bootstrap secrets destroy
+# One-time: cluster, secrets, traefik and Argo CD via helm, then Argo CD takes over from git.
 bootstrap:
 	kind get clusters | grep -qx stack || kind create cluster --config cluster/kind.yaml
+	$(MAKE) secrets
 	@for app in traefik argocd; do \
 	  repo=$$($(call chart,.repoURL,$$app)); name=$$($(call chart,.chart,$$app)); ver=$$($(call chart,.targetRevision,$$app)); \
 	  ns=$$(yq '.spec.destination.namespace' k8s/apps/$$app.yaml); \
 	  echo "helm $$app $$name $$ver"; \
 	  helm upgrade --install $$app $$name --repo $$repo --version $$ver -n $$ns --create-namespace -f k8s/$$app/values.yaml --wait || exit 1; \
 	done
-	kubectl apply -f k8s/root.yaml
+	$(KUBECTL) apply -f k8s/root.yaml
+
+# Generates $(SECRETS) if missing and applies the cluster Secrets from it.
+secrets:
+	@if [ ! -f $(SECRETS) ]; then \
+	  mkdir -p $(dir $(SECRETS)); umask 077; \
+	  pw=$$(openssl rand -base64 18); \
+	  { echo "ADMIN_PASSWORD=$$pw"; \
+	    echo "ADMIN_PASSWORD_HASH=$$(uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.argv[1].encode(),bcrypt.gensalt(10)).decode())' "$$pw")"; \
+	    echo "ARGOCD_CLIENT_SECRET=$$(openssl rand -hex 24)"; \
+	    echo "TRAEFIK_CLIENT_SECRET=$$(openssl rand -hex 24)"; \
+	    echo "TRAEFIK_SESSION_SECRET=$$(openssl rand -hex 16)"; } > $(SECRETS); \
+	  echo "wrote $(SECRETS) (dex login: admin@localhost / ADMIN_PASSWORD)"; \
+	fi
+	@set -a; . $(SECRETS); set +a; \
+	for ns in dex argocd traefik; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
+	$(KUBECTL) -n dex create secret generic dex-secrets --from-literal=ADMIN_PASSWORD_HASH="$$ADMIN_PASSWORD_HASH" \
+	  --from-literal=ARGOCD_CLIENT_SECRET="$$ARGOCD_CLIENT_SECRET" --from-literal=TRAEFIK_CLIENT_SECRET="$$TRAEFIK_CLIENT_SECRET" \
+	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	$(KUBECTL) -n argocd create secret generic argocd-oidc --from-literal=clientSecret="$$ARGOCD_CLIENT_SECRET" \
+	  --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	$(KUBECTL) -n traefik create secret generic traefik-oidc --from-literal=clientSecret="$$TRAEFIK_CLIENT_SECRET" \
+	  --from-literal=sessionSecret="$$TRAEFIK_SESSION_SECRET" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	echo "secrets applied"
 
 destroy:
 	kind delete cluster --name stack

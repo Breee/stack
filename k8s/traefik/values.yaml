@@ -2,16 +2,32 @@ service:
   spec:
     type: NodePort
 ports:
+  # Service ports match the host ports so *.localhost:8080 also works in-cluster
+  # (CoreDNS rewrites *.localhost to this service).
   web:
+    exposedPort: 8080
     nodePort: 30080
   websecure:
+    exposedPort: 8443
     nodePort: 30443
 ingressClass:
   isDefaultClass: true
 providers:
   kubernetesIngress:
     # NodePort has no LB address; report one so Argo CD marks Ingresses Healthy.
-    ingressEndpoint:
-      ip: 127.0.0.1
     publishedService:
       enabled: false
+    ingressEndpoint:
+      ip: 127.0.0.1
+experimental:
+  plugins:
+    traefik-oidc-auth:
+      moduleName: github.com/sevensolutions/traefik-oidc-auth
+      version: v0.25.1
+ingressRoute:
+  dashboard:
+    enabled: true
+    matchRule: Host(`traefik.localhost`)
+    entryPoints: [web]
+    middlewares:
+      - name: oidc

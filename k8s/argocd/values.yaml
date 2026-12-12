@@ -1,6 +1,22 @@
+dex:
+  enabled: false
 configs:
   params:
     server.insecure: true
+  cm:
+    url: http://argocd.localhost:8080
+    admin.enabled: false
+    oidc.config: |
+      name: Dex
+      issuer: http://dex.localhost:8080
+      clientID: argocd
+      clientSecret: $argocd-oidc:clientSecret
+      requestedScopes: [openid, profile, email]
+  rbac:
+    scopes: "[email]"
+    policy.default: ""
+    policy.csv: |
+      g, admin@stack.localhost, role:admin
 server:
   ingress:
     enabled: true
