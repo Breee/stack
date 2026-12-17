@@ -50,6 +50,8 @@ data:
   bookmarks.yaml: ""
   widgets.yaml: ""
   docker.yaml: ""
+  # v2.10.0 requires this file even when Proxmox discovery is unused.
+  proxmox.yaml: ""
   custom.css: ""
   custom.js: ""
 ---
