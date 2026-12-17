@@ -21,6 +21,8 @@ gateway:
   extraEnv:
     - name: PROXY_BASE_URL
       value: https://litellm.localhost
+    - name: AUTO_REDIRECT_UI_LOGIN_TO_SSO
+      value: "true"
     # Single-admin bootstrap: also repairs a cached pre-SSO role on next login.
     - name: PROXY_ADMIN_ID
       value: 16642afc-eda8-49cc-bba9-d5befc7b8243
@@ -160,6 +162,7 @@ gateway:
 
       general_settings:
         master_key: os.environ/LITELLM_MASTER_KEY
+        disable_env_credential_login: true
 
       litellm_settings:
         telemetry: false
