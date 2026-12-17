@@ -65,7 +65,9 @@ def ensure_client(client_id, name, callbacks, secret, group_id, logout_callbacks
         "callbackURLs": callbacks,
         "logoutCallbackURLs": logout_callbacks or [],
         "isPublic": False,
-        "pkceEnabled": True,
+        # traefik-oidc-auth v0.25.1 does not send a PKCE challenge. Argo CD uses
+        # the same confidential client settings; both retain TLS + client secrets.
+        "pkceEnabled": False,
         "skipConsent": True,
         "isGroupRestricted": True,
     }
@@ -106,7 +108,7 @@ def main():
     )
     callbacks = [
         "https://traefik.localhost/oidc/callback",
-        "https://homepage.localhost/oidc/callback",
+        "https://services.localhost/oidc/callback",
     ]
     ensure_client(
         "traefik", "Traefik", callbacks,

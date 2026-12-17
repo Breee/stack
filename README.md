@@ -5,7 +5,7 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 
 | Service | URL | What |
 |---|---|---|
-| Homepage | `https://homepage.localhost` | Dashboard; discovers annotated Ingresses and Traefik IngressRoutes |
+| Homepage | `https://services.localhost` | Dashboard; discovers annotated Ingresses and Traefik IngressRoutes |
 | traefik | `https://traefik.localhost` | Ingress on 127.0.0.1:80/443, with the [traefik-oidc-auth](https://github.com/sevensolutions/traefik-oidc-auth) plugin |
 | Argo CD | `https://argocd.localhost` | GitOps; syncs `k8s/apps` (app of apps) |
 | Dex | `https://dex.localhost` | Legacy password SSO; remove after both Pocket ID login flows are verified |

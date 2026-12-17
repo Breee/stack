@@ -8,7 +8,7 @@ CAROOT ?= $(HOME)/.local/share/mkcert
 TLS_DIR := $(HOME)/.config/stack/tls
 TLS_CERT := $(TLS_DIR)/localhost.pem
 TLS_KEY := $(TLS_DIR)/localhost-key.pem
-TLS_HOSTS := homepage.localhost traefik.localhost argocd.localhost dex.localhost id.localhost litellm.localhost
+TLS_HOSTS := services.localhost traefik.localhost argocd.localhost dex.localhost id.localhost litellm.localhost
 MKCERT := $(shell command -v mkcert 2>/dev/null || echo $(HOME)/.local/bin/mkcert)
 HASH := uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(10)).decode())'
 
