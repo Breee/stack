@@ -1,0 +1,17 @@
+# Python imports this before LiteLLM's HTTP clients: retain public CAs and add mkcert.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-ca-bootstrap
+  namespace: litellm
+data:
+  sitecustomize.py: |
+    from pathlib import Path
+
+    bundle = Path("/tmp/local-ca/ca-certificates.crt")
+    bundle.parent.mkdir(exist_ok=True)
+    bundle.write_bytes(
+        Path("/etc/ssl/certs/ca-certificates.crt").read_bytes()
+        + b"\n"
+        + Path("/etc/ssl/certs/local-oidc-ca.pem").read_bytes()
+    )

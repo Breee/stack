@@ -35,16 +35,30 @@ gateway:
       value: openid profile email groups
     - name: GENERIC_CLIENT_USE_PKCE
       value: "true"
+    - name: GENERIC_ROLE_MAPPINGS_GROUP_CLAIM
+      value: groups
+    - name: GENERIC_ROLE_MAPPINGS_DEFAULT_ROLE
+      value: internal_user_viewer
+    - name: GENERIC_ROLE_MAPPINGS_ROLES
+      value: '{"proxy_admin":["admins"]}'
     - name: SSL_CERT_FILE
-      value: /etc/ssl/certs/local-oidc-ca.pem
+      value: /tmp/local-ca/ca-certificates.crt
+    - name: PYTHONPATH
+      value: /app/bootstrap
   volumes:
     - name: local-oidc-ca
       configMap:
         name: local-oidc-ca
+    - name: ca-bootstrap
+      configMap:
+        name: litellm-ca-bootstrap
   volumeMounts:
     - name: local-oidc-ca
       mountPath: /etc/ssl/certs/local-oidc-ca.pem
       subPath: ca.pem
+    - name: ca-bootstrap
+      mountPath: /app/bootstrap/sitecustomize.py
+      subPath: sitecustomize.py
   hpa:
     enabled: false
   resources:
