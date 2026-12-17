@@ -1,0 +1,152 @@
+# Deployed by k8s/apps/litellm.yaml. Secrets come from `make secrets`.
+# Edit proxy_config below; Argo CD rolls it out from git.
+monolith:
+  enabled: true
+masterKey:
+  secretName: litellm-master-key-secret
+  secretKey: master-key
+database:
+  writer:
+    host: litellm-postgres
+    dbname: litellm
+    passwordSecret:
+      name: litellm-writer-secret
+# Argo CD runs the migration Job as a PreSync hook; Postgres is its own Application.
+migrationJob:
+  hooks:
+    helm: {enabled: false}
+    argocd: {enabled: true}
+gateway:
+  envSecrets: [litellm-env]
+  extraEnv:
+    - name: PROXY_BASE_URL
+      value: https://litellm.localhost
+    - name: GENERIC_CLIENT_ID
+      value: litellm
+    - name: GENERIC_AUTHORIZATION_ENDPOINT
+      value: https://id.localhost/authorize
+    - name: GENERIC_TOKEN_ENDPOINT
+      value: https://id.localhost/api/oidc/token
+    - name: GENERIC_USERINFO_ENDPOINT
+      value: https://id.localhost/api/oidc/userinfo
+    - name: GENERIC_USER_ID_ATTRIBUTE
+      value: sub
+    - name: GENERIC_SCOPE
+      value: openid profile email groups
+    - name: GENERIC_CLIENT_USE_PKCE
+      value: "true"
+    - name: SSL_CERT_FILE
+      value: /etc/ssl/certs/local-oidc-ca.pem
+  volumes:
+    - name: local-oidc-ca
+      configMap:
+        name: local-oidc-ca
+  volumeMounts:
+    - name: local-oidc-ca
+      mountPath: /etc/ssl/certs/local-oidc-ca.pem
+      subPath: ca.pem
+  hpa:
+    enabled: false
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {memory: 1536Mi}
+  config:
+    create: true
+    proxy_config:
+      # Docs: https://docs.litellm.ai/docs/proxy/auto_routing  https://docs.litellm.ai/docs/proxy/caching
+      model_list:
+        # --- Tier aliases: change the model behind a tier here, clients keep the alias ---
+        - model_name: economy
+          litellm_params: &copilot {model: github_copilot/claude-haiku-5.5, litellm_credential_name: github-copilot}
+        - model_name: balanced
+          litellm_params: {model: github_copilot/claude-sonnet-5.5, litellm_credential_name: github-copilot}
+        - model_name: strong
+          litellm_params: {model: github_copilot/claude-sonnet-5, litellm_credential_name: github-copilot}
+        - model_name: expert
+          litellm_params: {model: github_copilot/claude-opus-5, litellm_credential_name: github-copilot}
+
+        # --- OpenRouter free models (key from OPENROUTER_API_KEY in the environment) ---
+        - model_name: "openrouter-free/baidu/ernie-5.5-flash-preview:free"
+          litellm_params: {model: "openrouter/baidu/ernie-5.5-flash-preview:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/google/gemma-4-26b-a4b-it:free"
+          litellm_params: {model: "openrouter/google/gemma-4-26b-a4b-it:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/google/gemma-4-31b-it:free"
+          litellm_params: {model: "openrouter/google/gemma-4-31b-it:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/liquid/lfm-3-1.7b:free"
+          litellm_params: {model: "openrouter/liquid/lfm-3-1.7b:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+          litellm_params: {model: "openrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/nvidia/nemotron-3-ultra-550b-a55b:free"
+          litellm_params: {model: "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/nvidia/nemotron-3.5-lightning:free"
+          litellm_params: {model: "openrouter/nvidia/nemotron-3.5-lightning:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/nvidia/nemotron-3.5-super-vl:free"
+          litellm_params: {model: "openrouter/nvidia/nemotron-3.5-super-vl:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/openrouter/free"
+          litellm_params: {model: "openrouter/openrouter/free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/particle-ai/particle-1:free"
+          litellm_params: {model: "openrouter/particle-ai/particle-1:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/recursive/flint-v1.1:free"
+          litellm_params: {model: "openrouter/recursive/flint-v1.1:free", api_key: os.environ/OPENROUTER_API_KEY}
+        - model_name: "openrouter-free/scaledown/toolcall:free"
+          litellm_params: {model: "openrouter/scaledown/toolcall:free", api_key: os.environ/OPENROUTER_API_KEY}
+
+        # --- Auto router: cheapest adequate tier per request, no classifier call (heuristic) ---
+        - model_name: auto
+          litellm_params:
+            model: auto_router/complexity_router
+            # Provider-side prompt cache: mark the system prompt as a cache checkpoint (biggest saver for agents)
+            cache_control_injection_points:
+              - location: message
+                role: system
+            complexity_router_config:
+              tiers:
+                SIMPLE: economy
+                MEDIUM: economy
+                COMPLEX: balanced
+                REASONING: strong
+              classifier_type: heuristic          # zero-cost; "llm" adds a call per turn
+              # Hard topics always escalate (highest matched tier wins)
+              keyword_tier_rules:
+                - keywords: ["etcd", "quorum", "rbac", "security", "vulnerab", "incident", "outage"]
+                  tier: REASONING
+                - keywords: ["thanks", "ok", "hello", "hi"]
+                  tier: SIMPLE
+              custom_technical_keywords: [kubectl, helm, argocd, kustomize, loki, mimir, tempo, promql, logql, reconcile, finalizer]
+              # Pin each session to its first-turn model: avoids cache invalidation on tier flips
+              session_affinity: true
+              session_affinity_ttl_seconds: 3600
+              # Never send a prompt to a tier whose context window cannot hold it
+              enable_context_window_escalation: true
+              # Show which model actually answered in the response body
+              return_raw_model_name: true
+            complexity_router_default_model: economy
+
+        # --- Everything else Copilot offers, addressed as github_copilot/<model> ---
+        - model_name: github_copilot/*
+          litellm_params:
+            model: github_copilot/*
+            litellm_credential_name: github-copilot
+
+      credential_list:
+        - credential_name: github-copilot
+          credential_values:
+            github_copilot_auth_type: per_user_oauth
+          credential_info:
+            custom_llm_provider: github_copilot
+
+      router_settings:
+        # Keep the same deployment/session on the same upstream so provider prompt caches stay warm
+        optional_pre_call_checks: ["deployment_affinity", "session_affinity", "prompt_caching"]
+        deployment_affinity_ttl_seconds: 3600
+        num_retries: 0                # a retry re-bills the whole prompt
+
+      general_settings:
+        master_key: os.environ/LITELLM_MASTER_KEY
+
+      litellm_settings:
+        telemetry: false
+        # Langfuse tracing disabled to save RAM; re-enable with success/failure_callback: ["langfuse"].
+        drop_params: true
+        # No response cache: LiteLLM bypasses it for per-user Copilot OAuth (cache keys ignore caller
+        # identity), so it never hits here. Savings come from provider prompt caching above.

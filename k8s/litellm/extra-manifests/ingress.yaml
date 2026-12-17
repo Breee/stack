@@ -1,0 +1,26 @@
+# The chart's own ingress targets ALB/nginx path rules; traefik only needs one catch-all.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: litellm
+  namespace: litellm
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: LiteLLM
+    gethomepage.dev/group: AI
+    gethomepage.dev/icon: litellm.png
+    gethomepage.dev/description: LLM gateway
+    gethomepage.dev/href: https://litellm.localhost/ui/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: litellm.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: litellm-litellm
+                port:
+                  number: 4000

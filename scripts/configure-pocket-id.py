@@ -57,7 +57,7 @@ def ensure_secret(client_id, secret, generated_secret_id=None):
         api("DELETE", f"/api/admin/clients/{client_id}/secrets/{generated_secret_id}")
 
 
-def ensure_client(client_id, name, callbacks, secret, group_id, logout_callbacks=None):
+def ensure_client(client_id, name, callbacks, secret, group_id, logout_callbacks=None, pkce=False):
     clients = listing("clients")
     existing = next((client for client in clients if client["id"] == client_id), None)
     payload = {
@@ -65,9 +65,9 @@ def ensure_client(client_id, name, callbacks, secret, group_id, logout_callbacks
         "callbackURLs": callbacks,
         "logoutCallbackURLs": logout_callbacks or [],
         "isPublic": False,
-        # traefik-oidc-auth v0.25.1 does not send a PKCE challenge. Argo CD uses
-        # the same confidential client settings; both retain TLS + client secrets.
-        "pkceEnabled": False,
+        # traefik-oidc-auth v0.25.1 does not send a PKCE challenge; LiteLLM does.
+        # Confidential clients retain TLS + client secrets in either mode.
+        "pkceEnabled": pkce,
         "skipConsent": True,
         "isGroupRestricted": True,
     }
@@ -114,7 +114,12 @@ def main():
         "traefik", "Traefik", callbacks,
         os.environ["TRAEFIK_CLIENT_SECRET"], group_id, logout_callbacks=callbacks,
     )
-    print(f"Pocket ID provisioned: admin {admin['username']}, group admins, clients argocd and traefik")
+    ensure_client(
+        "litellm", "LiteLLM", ["https://litellm.localhost/sso/callback"],
+        os.environ["LITELLM_CLIENT_SECRET"], group_id,
+        logout_callbacks=["https://litellm.localhost"], pkce=True,
+    )
+    print(f"Pocket ID provisioned: admin {admin['username']}, group admins, clients argocd, traefik and litellm")
 
 
 if __name__ == "__main__":

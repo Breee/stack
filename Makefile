@@ -46,6 +46,7 @@ secrets:
 	@# also encrypts stored credentials: never change it once the database holds data.
 	@umask 077; grep -q '^LITELLM_MASTER_KEY=' $(SECRETS) || echo "LITELLM_MASTER_KEY='sk-$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^LITELLM_DB_PASSWORD=' $(SECRETS) || echo "LITELLM_DB_PASSWORD='$$(openssl rand -hex 24)'" >> $(SECRETS); \
+	grep -q '^LITELLM_CLIENT_SECRET=' $(SECRETS) || echo "LITELLM_CLIENT_SECRET='$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^POCKET_ID_ENCRYPTION_KEY=' $(SECRETS) || echo "POCKET_ID_ENCRYPTION_KEY='$$(openssl rand -base64 32)'" >> $(SECRETS); \
 	grep -q '^POCKET_ID_DB_PASSWORD=' $(SECRETS) || echo "POCKET_ID_DB_PASSWORD='$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^POCKET_ID_API_KEY=' $(SECRETS) || echo "POCKET_ID_API_KEY='$$(openssl rand -hex 24)'" >> $(SECRETS); \
@@ -65,6 +66,7 @@ secrets:
 	$(KUBECTL) -n litellm create secret generic litellm-writer-secret --from-literal=username=litellm \
 	  --from-literal=password="$$LITELLM_DB_PASSWORD" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n litellm create secret generic litellm-env --from-literal=OPENROUTER_API_KEY="$$OPENROUTER_API_KEY" \
+	  --from-literal=GENERIC_CLIENT_SECRET="$$LITELLM_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n pocket-id create secret generic pocket-id-secrets \
 	  --from-literal=ENCRYPTION_KEY="$$POCKET_ID_ENCRYPTION_KEY" \
@@ -81,6 +83,7 @@ tls:
 	@$(KUBECTL) -n traefik create secret tls localhost-tls --cert=$(TLS_CERT) --key=$(TLS_KEY) --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@$(KUBECTL) -n traefik create secret generic local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@$(KUBECTL) -n argocd create secret generic argocd-oidc-ca --from-file=oidcRootCA=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null
+	@$(KUBECTL) -n litellm create configmap local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@echo "local certificate installed; run 'make trust' once if your browser does not trust it"
 
 trust:

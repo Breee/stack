@@ -10,7 +10,7 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 | Argo CD | `https://argocd.localhost` | GitOps; syncs `k8s/apps` (app of apps) |
 | Dex | `https://dex.localhost` | Legacy password SSO; remove after both Pocket ID login flows are verified |
 | Pocket ID | `https://id.localhost` | YubiKey/passkey-only OIDC provider; enrollment before SSO cutover |
-| LiteLLM | `https://litellm.localhost` | From the [ai repo](https://github.com/Breee/ai) (`k8s/litellm/`) |
+| LiteLLM | `https://litellm.localhost` | LLM gateway with Pocket ID UI SSO; `/v1` remains API-key protected |
 
 ## Layout
 
