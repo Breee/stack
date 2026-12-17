@@ -32,6 +32,12 @@ config:
 ingress:
   enabled: true
   className: traefik
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: Dex (legacy)
+    gethomepage.dev/group: Infrastructure
+    gethomepage.dev/icon: dex.png
+    gethomepage.dev/description: Password SSO fallback
   hosts:
     - host: dex.localhost
       paths:

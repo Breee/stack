@@ -8,7 +8,7 @@ CAROOT ?= $(HOME)/.local/share/mkcert
 TLS_DIR := $(HOME)/.config/stack/tls
 TLS_CERT := $(TLS_DIR)/localhost.pem
 TLS_KEY := $(TLS_DIR)/localhost-key.pem
-TLS_HOSTS := traefik.localhost argocd.localhost dex.localhost id.localhost litellm.localhost
+TLS_HOSTS := homepage.localhost traefik.localhost argocd.localhost dex.localhost id.localhost litellm.localhost
 MKCERT := $(shell command -v mkcert 2>/dev/null || echo $(HOME)/.local/bin/mkcert)
 HASH := uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(10)).decode())'
 
@@ -24,6 +24,7 @@ setup:
 	  helm upgrade --install $$app $$name --repo $$repo --version $$ver -n $$ns --create-namespace -f k8s/$$app/values.yaml --wait || exit 1; \
 	done
 	$(KUBECTL) apply -f k8s/root.yaml
+	$(MAKE) secrets
 	$(MAKE) pocket-id-config
 
 # Safe before enrollment: prints the enrollment URL and leaves Dex active until

@@ -5,6 +5,7 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 
 | Service | URL | What |
 |---|---|---|
+| Homepage | `https://homepage.localhost` | Dashboard; discovers annotated Ingresses and Traefik IngressRoutes |
 | traefik | `https://traefik.localhost` | Ingress on 127.0.0.1:80/443, with the [traefik-oidc-auth](https://github.com/sevensolutions/traefik-oidc-auth) plugin |
 | Argo CD | `https://argocd.localhost` | GitOps; syncs `k8s/apps` (app of apps) |
 | Dex | `https://dex.localhost` | Legacy password SSO; remove after both Pocket ID login flows are verified |
@@ -66,6 +67,9 @@ and Argo CD/Traefik clients, and the git configuration switches both services
 to Pocket ID. Only members of `admins` can use them; the initial admin is added
 automatically. The deployment requires trusted HTTPS, restricts authenticators
 to security keys, and uses its own PostgreSQL database.
+
+`make secrets` must run after adding a new protected hostname so Traefik's
+callback list stays current.
 
 Keep Dex until both `https://argocd.localhost` and `https://traefik.localhost`
 have been verified with your YubiKey. The local CA is valid only on this machine;

@@ -57,13 +57,13 @@ def ensure_secret(client_id, secret, generated_secret_id=None):
         api("DELETE", f"/api/admin/clients/{client_id}/secrets/{generated_secret_id}")
 
 
-def ensure_client(client_id, name, callback, secret, group_id, logout_callback=None):
+def ensure_client(client_id, name, callbacks, secret, group_id, logout_callbacks=None):
     clients = listing("clients")
     existing = next((client for client in clients if client["id"] == client_id), None)
     payload = {
         "name": name,
-        "callbackURLs": [callback],
-        "logoutCallbackURLs": [logout_callback] if logout_callback else [],
+        "callbackURLs": callbacks,
+        "logoutCallbackURLs": logout_callbacks or [],
         "isPublic": False,
         "pkceEnabled": True,
         "skipConsent": True,
@@ -101,13 +101,16 @@ def main():
         })
 
     ensure_client(
-        "argocd", "Argo CD", "https://argocd.localhost/auth/callback",
+        "argocd", "Argo CD", ["https://argocd.localhost/auth/callback"],
         os.environ["ARGOCD_CLIENT_SECRET"], group_id,
     )
-    callback = "https://traefik.localhost/oidc/callback"
+    callbacks = [
+        "https://traefik.localhost/oidc/callback",
+        "https://homepage.localhost/oidc/callback",
+    ]
     ensure_client(
-        "traefik", "Traefik", callback,
-        os.environ["TRAEFIK_CLIENT_SECRET"], group_id, logout_callback=callback,
+        "traefik", "Traefik", callbacks,
+        os.environ["TRAEFIK_CLIENT_SECRET"], group_id, logout_callbacks=callbacks,
     )
     print(f"Pocket ID provisioned: admin {admin['username']}, group admins, clients argocd and traefik")
 

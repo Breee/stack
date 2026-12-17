@@ -13,6 +13,12 @@ env:
 ingress:
   enabled: true
   className: traefik
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: Pocket ID
+    gethomepage.dev/group: Infrastructure
+    gethomepage.dev/icon: pocket-id.png
+    gethomepage.dev/description: Passkey identity provider
 resources:
   requests:
     cpu: 50m

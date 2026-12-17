@@ -35,6 +35,13 @@ experimental:
 ingressRoute:
   dashboard:
     enabled: true
+    annotations:
+      gethomepage.dev/enabled: "true"
+      gethomepage.dev/href: https://traefik.localhost
+      gethomepage.dev/name: Traefik
+      gethomepage.dev/group: Infrastructure
+      gethomepage.dev/icon: traefik.png
+      gethomepage.dev/description: Ingress and HTTPS routing
     matchRule: Host(`traefik.localhost`)
     entryPoints: [websecure]
     middlewares:
