@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pocket-id
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - ref: valuesRepo
+      repoURL: https://github.com/Breee/stack.git
+      targetRevision: HEAD
+    - repoURL: ghcr.io/pocket-id/charts
+      targetRevision: 3.2.0
+      chart: pocket-id
+      helm:
+        releaseName: pocket-id
+        valueFiles:
+          - $valuesRepo/k8s/pocket-id/values.yaml
+  destination:
+    name: in-cluster
+    namespace: pocket-id
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

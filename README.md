@@ -5,10 +5,11 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 
 | Service | URL | What |
 |---|---|---|
-| traefik | `http://traefik.localhost` | Ingress on 127.0.0.1:80/443, with the [traefik-oidc-auth](https://github.com/sevensolutions/traefik-oidc-auth) plugin |
-| Argo CD | `http://argocd.localhost` | GitOps; syncs `k8s/apps` (app of apps) |
-| Dex | `http://dex.localhost` | SSO for Argo CD and traefik; one admin user `admin@stack.localhost` |
-| LiteLLM | `http://litellm.localhost` | From the [ai repo](https://github.com/Breee/ai) (`k8s/litellm/`) |
+| traefik | `https://traefik.localhost` | Ingress on 127.0.0.1:80/443, with the [traefik-oidc-auth](https://github.com/sevensolutions/traefik-oidc-auth) plugin |
+| Argo CD | `https://argocd.localhost` | GitOps; syncs `k8s/apps` (app of apps) |
+| Dex | `https://dex.localhost` | Password-based SSO during the Pocket ID migration; admin user `admin@stack.localhost` |
+| Pocket ID | `https://id.localhost` | YubiKey/passkey-only OIDC provider; enrollment before SSO cutover |
+| LiteLLM | `https://litellm.localhost` | From the [ai repo](https://github.com/Breee/ai) (`k8s/litellm/`) |
 
 ## Layout
 
@@ -24,7 +25,7 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 
 ## Requirements
 
-`docker`, `kind`, `kubectl`, `helm`, `yq`, `uv`, `openssl`.
+`docker`, `kind`, `kubectl`, `helm`, `yq`, `uv`, `openssl`, `mkcert`.
 
 ## Setup (new machine)
 
@@ -38,14 +39,28 @@ make setup
 
 1. Creates the kind cluster `stack` (`cluster/kind.yaml`).
 2. `make secrets`: on first run asks for the Dex admin password (stored only as a
-   bcrypt hash) and generates client, session and LiteLLM secrets into
+   bcrypt hash) and generates client, session, Pocket ID and LiteLLM secrets into
    `~/.config/stack/secrets.env` (mode 600). Then applies them as cluster Secrets.
-3. Installs traefik and Argo CD with helm, using the chart versions and values
-   from `k8s/apps/` (no versions in the Makefile).
-4. Applies `k8s/root.yaml`. From then on Argo CD manages everything, including
-   traefik and itself.
+3. `make tls`: creates a local mkcert CA and certificate for the service names,
+   then installs the certificate and CA into cluster Secrets. Private keys stay
+   outside git under `~/.config/stack/tls` and `~/.local/share/mkcert`.
+4. Installs Argo CD with helm, using the chart version and values from
+   `k8s/apps/argocd.yaml` (no versions in the Makefile).
+5. Applies `k8s/root.yaml`. Argo CD then installs and manages everything,
+   including traefik and itself.
 
-Log in at `http://argocd.localhost` as `admin@stack.localhost`.
+Run `make trust` once (prompts for sudo) to install the CA in the system and
+browser trust stores. Log in at `https://argocd.localhost` as
+`admin@stack.localhost` while Dex remains the configured provider.
+
+### Pocket ID migration
+
+Pocket ID runs alongside Dex at `https://id.localhost`. Create the first admin
+and enroll a YubiKey there; public signups are disabled. The deployment requires
+trusted HTTPS, restricts authenticators to security keys, and uses its own
+PostgreSQL database. Dex remains active until the OIDC clients are cut over and
+the login flow is verified. The local CA is valid only on this machine; moving
+to a real domain later can replace mkcert with publicly trusted certificates.
 
 ### Moving to a new machine
 
@@ -60,7 +75,9 @@ generates new secrets. Database contents are not migrated.
 |---|---|
 | `make password` | Change the Dex admin password (restarts Dex) |
 | `make secrets` | Re-apply Secrets from the secrets file |
-| `make destroy` | Delete the cluster (secrets file stays) |
+| `make tls` | Regenerate the local service certificate and cluster TLS Secret |
+| `make trust` | Trust the local CA in system/browser stores (interactive sudo) |
+| `make destroy` | Delete the cluster (secrets, CA and certificate stay) |
 
 The cluster survives reboots (docker restarts the kind node).
 
@@ -74,9 +91,10 @@ majors need review. Argo CD picks up merged changes automatically.
 ## Adding an app
 
 1. Add `k8s/apps/<app>.yaml` (see `k8s/apps/dex.yaml`) and `k8s/<app>/values.yaml`.
-2. Expose it with an Ingress on `<app>.localhost`.
+2. Expose it with an Ingress on `<app>.localhost` and add its hostname to
+   `TLS_HOSTS` in the Makefile, then run `make tls`.
 3. For SSO, add the middleware `traefik-oidc@kubernetescrd` and add
-   `http://<app>.localhost/oidc/callback` to the `traefik` client in
+   `https://<app>.localhost/oidc/callback` to the `traefik` client in
    `k8s/dex/values.yaml`.
 
 In-cluster, CoreDNS resolves `*.localhost` to traefik, so the same URLs work

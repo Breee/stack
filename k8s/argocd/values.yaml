@@ -4,13 +4,14 @@ configs:
   params:
     server.insecure: true
   cm:
-    url: http://argocd.localhost
+    url: https://argocd.localhost
     admin.enabled: false
     oidc.config: |
       name: Dex
-      issuer: http://dex.localhost
+      issuer: https://dex.localhost
       clientID: argocd
       clientSecret: $argocd-oidc:clientSecret
+      rootCA: $argocd-oidc-ca:oidcRootCA
       requestedScopes: [openid, profile, email]
   rbac:
     scopes: "[email]"

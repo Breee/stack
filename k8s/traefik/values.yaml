@@ -6,10 +6,20 @@ ports:
   # in-cluster (CoreDNS rewrites *.localhost to this service).
   web:
     nodePort: 30080
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
   websecure:
     nodePort: 30443
 ingressClass:
   isDefaultClass: true
+tlsStore:
+  default:
+    defaultCertificate:
+      secretName: localhost-tls
 providers:
   kubernetesIngress:
     # NodePort has no LB address; report one so Argo CD marks Ingresses Healthy.
@@ -26,6 +36,6 @@ ingressRoute:
   dashboard:
     enabled: true
     matchRule: Host(`traefik.localhost`)
-    entryPoints: [web]
+    entryPoints: [websecure]
     middlewares:
       - name: oidc

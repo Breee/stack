@@ -1,0 +1,21 @@
+# Passkey-only OIDC provider. The first admin is enrolled through the UI.
+appUrl: https://id.localhost
+existingSecret: pocket-id-secrets
+replicaCount: 1
+env:
+  TRUST_PROXY: "true"
+  FILE_BACKEND: database
+  WEBAUTHN_AUTHENTICATOR_ATTACHMENT: cross-platform
+  WEBAUTHN_USER_VERIFICATION: required
+  WEBAUTHN_ALLOW_SYNCED_PASSKEYS: "false"
+  EMAILS_VERIFIED: "true"
+  ANALYTICS_DISABLED: "true"
+ingress:
+  enabled: true
+  className: traefik
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

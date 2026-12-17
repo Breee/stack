@@ -1,4 +1,4 @@
-# In-cluster, *.localhost resolves to traefik, so the Dex issuer URL is the same
+# In-cluster, *.localhost resolves to traefik, so OIDC issuer URLs are the same
 # for browsers and pods. Based on kind's default Corefile.
 apiVersion: v1
 kind: ConfigMap

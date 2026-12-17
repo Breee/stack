@@ -4,14 +4,20 @@ chart = yq '.spec.sources[] | select(.chart) | $(1)' k8s/apps/$(2).yaml
 KUBECTL := kubectl --context kind-stack
 # Machine-only secrets (never in git), mode 600. The admin password is stored only as a bcrypt hash.
 SECRETS := $(HOME)/.config/stack/secrets.env
+CAROOT ?= $(HOME)/.local/share/mkcert
+TLS_DIR := $(HOME)/.config/stack/tls
+TLS_CERT := $(TLS_DIR)/localhost.pem
+TLS_KEY := $(TLS_DIR)/localhost-key.pem
+TLS_HOSTS := traefik.localhost argocd.localhost dex.localhost id.localhost litellm.localhost
+MKCERT := $(shell command -v mkcert 2>/dev/null || echo $(HOME)/.local/bin/mkcert)
 HASH := uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(10)).decode())'
 
-.PHONY: setup secrets password destroy
-# One-time: cluster, secrets, traefik and Argo CD via helm, then Argo CD takes over from git.
+.PHONY: setup secrets tls trust password destroy
+# One-time: cluster, secrets, local TLS and Argo CD, then Argo CD takes over from git.
 setup:
 	kind get clusters | grep -qx stack || kind create cluster --config cluster/kind.yaml
-	$(MAKE) secrets
-	@for app in traefik argocd; do \
+	$(MAKE) secrets tls
+	@for app in argocd; do \
 	  repo=$$($(call chart,.repoURL,$$app)); name=$$($(call chart,.chart,$$app)); ver=$$($(call chart,.targetRevision,$$app)); \
 	  ns=$$(yq '.spec.destination.namespace' k8s/apps/$$app.yaml); \
 	  echo "helm $$app $$name $$ver"; \
@@ -32,10 +38,13 @@ secrets:
 	@# also encrypts stored credentials: never change it once the database holds data.
 	@umask 077; grep -q '^LITELLM_MASTER_KEY=' $(SECRETS) || echo "LITELLM_MASTER_KEY='sk-$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^LITELLM_DB_PASSWORD=' $(SECRETS) || echo "LITELLM_DB_PASSWORD='$$(openssl rand -hex 24)'" >> $(SECRETS); \
+	grep -q '^POCKET_ID_ENCRYPTION_KEY=' $(SECRETS) || echo "POCKET_ID_ENCRYPTION_KEY='$$(openssl rand -base64 32)'" >> $(SECRETS); \
+	grep -q '^POCKET_ID_DB_PASSWORD=' $(SECRETS) || echo "POCKET_ID_DB_PASSWORD='$$(openssl rand -hex 24)'" >> $(SECRETS); \
+	grep -q '^POCKET_ID_API_KEY=' $(SECRETS) || echo "POCKET_ID_API_KEY='$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^OPENROUTER_API_KEY=' $(SECRETS) || { [ -n "$$OPENROUTER_API_KEY" ] || { echo "export OPENROUTER_API_KEY once for make secrets" >&2; exit 1; }; \
 	  echo "OPENROUTER_API_KEY='$$OPENROUTER_API_KEY'" >> $(SECRETS); }
 	@set -a; . $(SECRETS); set +a; \
-	for ns in dex argocd traefik litellm; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
+	for ns in dex argocd traefik litellm pocket-id; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
 	$(KUBECTL) -n dex create secret generic dex-secrets --from-literal=ADMIN_PASSWORD_HASH="$$ADMIN_PASSWORD_HASH" \
 	  --from-literal=ARGOCD_CLIENT_SECRET="$$ARGOCD_CLIENT_SECRET" --from-literal=TRAEFIK_CLIENT_SECRET="$$TRAEFIK_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
@@ -49,7 +58,31 @@ secrets:
 	  --from-literal=password="$$LITELLM_DB_PASSWORD" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n litellm create secret generic litellm-env --from-literal=OPENROUTER_API_KEY="$$OPENROUTER_API_KEY" \
 	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	$(KUBECTL) -n pocket-id create secret generic pocket-id-secrets \
+	  --from-literal=ENCRYPTION_KEY="$$POCKET_ID_ENCRYPTION_KEY" \
+	  --from-literal=DB_CONNECTION_STRING="postgresql://pocket-id:$$POCKET_ID_DB_PASSWORD@pocket-id-postgres:5432/pocket-id?sslmode=disable" \
+	  --from-literal=POSTGRES_USER=pocket-id --from-literal=POSTGRES_PASSWORD="$$POCKET_ID_DB_PASSWORD" \
+	  --from-literal=STATIC_API_KEY="$$POCKET_ID_API_KEY" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	echo "secrets applied"
+
+# Local mkcert CA and certificate for the service hostnames. Run `make trust` once for browsers.
+tls:
+	@command -v $(MKCERT) >/dev/null || { echo "mkcert is required (uniget install mkcert)" >&2; exit 1; }
+	@mkdir -p $(TLS_DIR); chmod 700 $(TLS_DIR)
+	@CAROOT=$(CAROOT) $(MKCERT) -cert-file $(TLS_CERT) -key-file $(TLS_KEY) $(TLS_HOSTS) >/dev/null
+	@$(KUBECTL) -n traefik create secret tls localhost-tls --cert=$(TLS_CERT) --key=$(TLS_KEY) --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
+	@$(KUBECTL) -n traefik create secret generic local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
+	@$(KUBECTL) -n argocd create secret generic argocd-oidc-ca --from-file=oidcRootCA=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null
+	@echo "local certificate installed; run 'make trust' once if your browser does not trust it"
+
+trust:
+	CAROOT=$(CAROOT) sudo --preserve-env=CAROOT $(MKCERT) -install
+	@# Chromium >=146 uses a newer NSS path than mkcert v1.4.4 searches.
+	@for db in $(HOME)/.pki/nssdb $(HOME)/.local/share/pki/nssdb; do \
+	  [ -f "$$db/cert9.db" ] || continue; \
+	  certutil -d sql:$$db -A -t C,, -n mkcert -i $(CAROOT)/rootCA.pem || exit 1; \
+	  echo "local CA trusted by Chromium/Brave ($$db)"; \
+	done
 
 # Sets the Dex admin@localhost password (prompted, stored hashed only). Re-run anytime to change it.
 APPLY ?= 1

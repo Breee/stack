@@ -1,5 +1,5 @@
 # Protect a route: add middleware traefik/oidc and the host's
-# http://<host>/oidc/callback to the traefik client in k8s/dex/values.yaml.
+# https://<host>/oidc/callback to the traefik client in k8s/dex/values.yaml.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -12,9 +12,10 @@ spec:
     traefik-oidc-auth:
       Secret: urn:k8s:secret:traefik-oidc:sessionSecret
       Provider:
-        Url: http://dex.localhost
+        Url: https://dex.localhost
+        CABundle: urn:k8s:secret:local-oidc-ca:ca.pem
         ClientId: traefik
         ClientSecret: urn:k8s:secret:traefik-oidc:clientSecret
       Scopes: [openid, profile, email]
       SessionCookie:
-        Secure: false
+        Secure: true

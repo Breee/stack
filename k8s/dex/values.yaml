@@ -4,7 +4,7 @@ envFrom:
   - secretRef:
       name: dex-secrets
 config:
-  issuer: http://dex.localhost
+  issuer: https://dex.localhost
   storage:
     type: kubernetes
     config:
@@ -22,13 +22,13 @@ config:
       name: Argo CD
       secretEnv: ARGOCD_CLIENT_SECRET
       redirectURIs:
-        - http://argocd.localhost/auth/callback
+        - https://argocd.localhost/auth/callback
     - id: traefik
       name: Traefik OIDC middleware
       secretEnv: TRAEFIK_CLIENT_SECRET
       # One entry per host protected by the oidc middleware.
       redirectURIs:
-        - http://traefik.localhost/oidc/callback
+        - https://traefik.localhost/oidc/callback
 ingress:
   enabled: true
   className: traefik
