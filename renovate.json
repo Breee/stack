@@ -1,22 +1,46 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", ":semanticCommits", ":dependencyDashboard", "docker:pinDigests"],
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "docker:pinDigests"
+  ],
   "timezone": "Europe/Berlin",
+  "minimumReleaseAge": "3 days",
+  "dependencyDashboard": true,
   "platformAutomerge": true,
+  "prConcurrentLimit": 5,
   "argocd": {
     "managerFilePatterns": ["/^k8s/apps/.+\\.yaml$/"]
+  },
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^cluster/kind\\.yaml$/",
+      "/^k8s/homepage/.+\\.yaml$/",
+      "/^k8s/[^/]+/postgres/.+\\.yaml$/"
+    ]
   },
   "customManagers": [
     {
       "customType": "regex",
-      "description": "kind node image in cluster/kind.yaml",
-      "managerFilePatterns": ["/^cluster/kind\\.yaml$/"],
-      "matchStrings": ["image: (?<depName>kindest/node):(?<currentValue>v[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
-      "datasourceTemplate": "docker"
+      "description": "Traefik plugins in Helm values",
+      "managerFilePatterns": ["/^k8s/traefik/values\\.yaml$/"],
+      "matchStrings": [
+        "moduleName: (?<depName>github\\.com/[^\\s]+)\\s+version: (?<currentValue>v[^\\s]+)"
+      ],
+      "datasourceTemplate": "github-releases"
     }
   ],
   "packageRules": [
-    { "matchUpdateTypes": ["minor", "patch", "digest", "pin"], "automerge": true },
-    { "matchUpdateTypes": ["major"], "automerge": false }
+    {
+      "description": "Wait three days, then merge passing non-major updates",
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
+      "automerge": true
+    },
+    {
+      "description": "Major updates need review",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    }
   ]
 }
