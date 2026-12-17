@@ -11,7 +11,7 @@ spec:
       repoURL: https://github.com/Breee/stack.git
       targetRevision: HEAD
     - repoURL: ghcr.io/berriai/litellm/chart
-      targetRevision: 1.113.3
+      targetRevision: 1.114.0
       chart: litellm
       helm:
         releaseName: litellm
