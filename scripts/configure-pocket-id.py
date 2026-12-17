@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Provision the local Pocket ID admin group and OIDC clients idempotently."""
+
+import json
+import os
+import ssl
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BASE_URL = os.environ.get("POCKET_ID_URL", "https://id.localhost").rstrip("/")
+CA_FILE = os.environ.get("POCKET_ID_CA")
+API_KEY = os.environ["POCKET_ID_API_KEY"]
+CONTEXT = ssl.create_default_context(cafile=CA_FILE) if CA_FILE else None
+
+
+def api(method, path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(
+        f"{BASE_URL}{path}",
+        data=data,
+        method=method,
+        headers={"X-API-KEY": API_KEY, "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, context=CONTEXT, timeout=30) as response:
+            content = response.read()
+            return json.loads(content) if content else None
+    except urllib.error.HTTPError as error:
+        detail = error.read()
+        try:
+            problem = json.loads(detail)
+            message = problem.get("title") or problem.get("detail") or "request failed"
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            message = "request failed"
+        raise RuntimeError(f"Pocket ID {method} {path}: HTTP {error.code}: {message}") from None
+
+
+def listing(resource):
+    return api("GET", f"/api/admin/{resource}?" + urllib.parse.urlencode({
+        "pagination[page]": 1, "pagination[limit]": 100,
+    }))["data"] or []
+
+
+def ensure_secret(client_id, secret, generated_secret_id=None):
+    secrets = api("GET", f"/api/admin/clients/{client_id}/secrets") or []
+    if any(
+        item.get("isActive", True)
+        and item.get("prefix")
+        and secret.startswith(item["prefix"])
+        for item in secrets
+    ):
+        return
+    api("POST", f"/api/admin/clients/{client_id}/secrets", {"secret": secret})
+    if generated_secret_id:
+        api("DELETE", f"/api/admin/clients/{client_id}/secrets/{generated_secret_id}")
+
+
+def ensure_client(client_id, name, callback, secret, group_id, logout_callback=None):
+    clients = listing("clients")
+    existing = next((client for client in clients if client["id"] == client_id), None)
+    payload = {
+        "name": name,
+        "callbackURLs": [callback],
+        "logoutCallbackURLs": [logout_callback] if logout_callback else [],
+        "isPublic": False,
+        "pkceEnabled": True,
+        "skipConsent": True,
+        "isGroupRestricted": True,
+    }
+    generated_secret_id = None
+    if existing is None:
+        created = api("POST", "/api/admin/clients", {"id": client_id, **payload})
+        generated_secret_id = (created.get("createdSecret") or {}).get("id")
+    else:
+        api("PATCH", f"/api/admin/clients/{client_id}", payload)
+    api("PUT", f"/api/admin/clients/{client_id}/allowed-user-groups", {
+        "userGroupIds": [group_id],
+    })
+    ensure_secret(client_id, secret, generated_secret_id)
+
+
+def main():
+    admins = [user for user in listing("users") if user.get("isAdmin") and not user.get("disabled")]
+    if not admins:
+        print(f"Enroll the initial admin and YubiKey at {BASE_URL}/signup/setup, then run 'make pocket-id-config'.")
+        return
+    admin = admins[0]
+
+    groups = listing("user-groups")
+    group = next((item for item in groups if item["name"] == "admins"), None)
+    if group is None:
+        group = api("POST", "/api/admin/user-groups", {"name": "admins", "friendlyName": "Admins"})
+    group_id = group["id"]
+    members = api("GET", f"/api/admin/user-groups/{group_id}").get("users") or []
+    member_ids = [user["id"] for user in members]
+    if admin["id"] not in member_ids:
+        api("PUT", f"/api/admin/user-groups/{group_id}/users", {
+            "userIds": [*member_ids, admin["id"]],
+        })
+
+    ensure_client(
+        "argocd", "Argo CD", "https://argocd.localhost/auth/callback",
+        os.environ["ARGOCD_CLIENT_SECRET"], group_id,
+    )
+    callback = "https://traefik.localhost/oidc/callback"
+    ensure_client(
+        "traefik", "Traefik", callback,
+        os.environ["TRAEFIK_CLIENT_SECRET"], group_id, logout_callback=callback,
+    )
+    print(f"Pocket ID provisioned: admin {admin['username']}, group admins, clients argocd and traefik")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyError, RuntimeError, urllib.error.URLError) as error:
+        print(f"Pocket ID provisioning failed: {error}", file=sys.stderr)
+        sys.exit(1)

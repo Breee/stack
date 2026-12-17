@@ -7,7 +7,7 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 |---|---|---|
 | traefik | `https://traefik.localhost` | Ingress on 127.0.0.1:80/443, with the [traefik-oidc-auth](https://github.com/sevensolutions/traefik-oidc-auth) plugin |
 | Argo CD | `https://argocd.localhost` | GitOps; syncs `k8s/apps` (app of apps) |
-| Dex | `https://dex.localhost` | Password-based SSO during the Pocket ID migration; admin user `admin@stack.localhost` |
+| Dex | `https://dex.localhost` | Legacy password SSO; remove after both Pocket ID login flows are verified |
 | Pocket ID | `https://id.localhost` | YubiKey/passkey-only OIDC provider; enrollment before SSO cutover |
 | LiteLLM | `https://litellm.localhost` | From the [ai repo](https://github.com/Breee/ai) (`k8s/litellm/`) |
 
@@ -48,6 +48,10 @@ make setup
    `k8s/apps/argocd.yaml` (no versions in the Makefile).
 5. Applies `k8s/root.yaml`. Argo CD then installs and manages everything,
    including traefik and itself.
+6. `make pocket-id-config`: once Pocket ID is running, provisions the `admins`
+   group and Argo CD/Traefik OIDC clients from the existing machine secrets.
+   Before initial enrollment it prints the setup URL instead; rerun `make setup`
+   afterward. Group changes preserve other members.
 
 Run `make trust` once (prompts for sudo) to install the CA in the system and
 browser trust stores. Log in at `https://argocd.localhost` as
@@ -55,12 +59,17 @@ browser trust stores. Log in at `https://argocd.localhost` as
 
 ### Pocket ID migration
 
-Pocket ID runs alongside Dex at `https://id.localhost`. Create the first admin
-and enroll a YubiKey there; public signups are disabled. The deployment requires
-trusted HTTPS, restricts authenticators to security keys, and uses its own
-PostgreSQL database. Dex remains active until the OIDC clients are cut over and
-the login flow is verified. The local CA is valid only on this machine; moving
-to a real domain later can replace mkcert with publicly trusted certificates.
+Pocket ID runs alongside Dex at `https://id.localhost`. Initial admin creation
+and YubiKey enrollment are interactive; public signups are disabled. Then
+`make pocket-id-config` selects the initial admin, provisions the `admins` group
+and Argo CD/Traefik clients, and the git configuration switches both services
+to Pocket ID. Only members of `admins` can use them; the initial admin is added
+automatically. The deployment requires trusted HTTPS, restricts authenticators
+to security keys, and uses its own PostgreSQL database.
+
+Keep Dex until both `https://argocd.localhost` and `https://traefik.localhost`
+have been verified with your YubiKey. The local CA is valid only on this machine;
+moving to a real domain later can replace mkcert with publicly trusted certificates.
 
 ### Moving to a new machine
 
@@ -76,6 +85,7 @@ generates new secrets. Database contents are not migrated.
 | `make password` | Change the Dex admin password (restarts Dex) |
 | `make secrets` | Re-apply Secrets from the secrets file |
 | `make tls` | Regenerate the local service certificate and cluster TLS Secret |
+| `make pocket-id-config` | Provision Pocket ID admin group and OIDC clients |
 | `make trust` | Trust the local CA in system/browser stores (interactive sudo) |
 | `make destroy` | Delete the cluster (secrets, CA and certificate stay) |
 
@@ -94,8 +104,7 @@ majors need review. Argo CD picks up merged changes automatically.
 2. Expose it with an Ingress on `<app>.localhost` and add its hostname to
    `TLS_HOSTS` in the Makefile, then run `make tls`.
 3. For SSO, add the middleware `traefik-oidc@kubernetescrd` and add
-   `https://<app>.localhost/oidc/callback` to the `traefik` client in
-   `k8s/dex/values.yaml`.
+   `https://<app>.localhost/oidc/callback` to the `traefik` client in Pocket ID.
 
 In-cluster, CoreDNS resolves `*.localhost` to traefik, so the same URLs work
 inside and outside the cluster.

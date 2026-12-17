@@ -7,17 +7,17 @@ configs:
     url: https://argocd.localhost
     admin.enabled: false
     oidc.config: |
-      name: Dex
-      issuer: https://dex.localhost
+      name: Pocket ID
+      issuer: https://id.localhost
       clientID: argocd
       clientSecret: $argocd-oidc:clientSecret
       rootCA: $argocd-oidc-ca:oidcRootCA
-      requestedScopes: [openid, profile, email]
+      requestedScopes: [openid, profile, email, groups]
   rbac:
-    scopes: "[email]"
+    scopes: "[groups]"
     policy.default: ""
     policy.csv: |
-      g, admin@stack.localhost, role:admin
+      g, admins, role:admin
 server:
   ingress:
     enabled: true

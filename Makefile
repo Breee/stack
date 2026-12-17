@@ -12,7 +12,7 @@ TLS_HOSTS := traefik.localhost argocd.localhost dex.localhost id.localhost litel
 MKCERT := $(shell command -v mkcert 2>/dev/null || echo $(HOME)/.local/bin/mkcert)
 HASH := uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(10)).decode())'
 
-.PHONY: setup secrets tls trust password destroy
+.PHONY: setup secrets tls trust pocket-id-config password destroy
 # One-time: cluster, secrets, local TLS and Argo CD, then Argo CD takes over from git.
 setup:
 	kind get clusters | grep -qx stack || kind create cluster --config cluster/kind.yaml
@@ -24,6 +24,13 @@ setup:
 	  helm upgrade --install $$app $$name --repo $$repo --version $$ver -n $$ns --create-namespace -f k8s/$$app/values.yaml --wait || exit 1; \
 	done
 	$(KUBECTL) apply -f k8s/root.yaml
+	$(MAKE) pocket-id-config
+
+# Safe before enrollment: prints the enrollment URL and leaves Dex active until
+# the OIDC client configuration is committed and synced.
+pocket-id-config:
+	@$(KUBECTL) -n pocket-id wait --for=condition=Available deployment/pocket-id --timeout=5m
+	@set -a; . $(SECRETS); set +a; POCKET_ID_CA=$(CAROOT)/rootCA.pem uv run --no-project scripts/configure-pocket-id.py
 
 # First run: asks for the Dex admin password and generates the client secrets. Then applies the cluster Secrets.
 secrets:
