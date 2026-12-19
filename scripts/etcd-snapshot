@@ -1,20 +1,31 @@
 #!/usr/bin/env bash
-# Verified etcd snapshot for disaster recovery; does not alter cluster state.
 set -Eeuo pipefail
 [ "$#" -eq 1 ] || { echo "usage: scripts/etcd-snapshot OUTPUT.db" >&2; exit 2; }
 output=$1
 [ ! -e "$output" ] || { echo "Refusing to overwrite $output" >&2; exit 1; }
 mkdir -p "$(dirname "$output")"
-remote=/tmp/stack-etcd-snapshot.db
-etcd=(docker exec stack-control-plane etcdctl
-  --endpoints=https://127.0.0.1:2379
-  --cacert=/etc/kubernetes/pki/etcd/ca.crt
-  --cert=/etc/kubernetes/pki/etcd/server.crt
-  --key=/etc/kubernetes/pki/etcd/server.key)
-"${etcd[@]}" snapshot save "$remote"
-docker cp "stack-control-plane:$remote" "$output"
-docker exec stack-control-plane rm "$remote"
-docker run --rm -v "$(dirname "$output"):/backup:ro" registry.k8s.io/etcd:3.7.0-0 \
-  etcdutl snapshot status "/backup/$(basename "$output")" --write-out=table
+tools=$HOME/.local/state/stack/tools
+mkdir -p "$tools"
+if [ ! -x "$tools/etcdctl" ]; then
+  curl --fail --silent --show-error --location \
+    https://github.com/etcd-io/etcd/releases/download/v3.7.0/etcd-v3.7.0-linux-amd64.tar.gz |
+    tar -xz -C "$tools" --strip-components=1 \
+      etcd-v3.7.0-linux-amd64/etcdctl etcd-v3.7.0-linux-amd64/etcdutl
+fi
+kubectl --context kind-stack -n kube-system port-forward pod/etcd-stack-control-plane 12379:2379 >/dev/null 2>&1 &
+forward=$!
+trap 'kill "$forward" 2>/dev/null || true' EXIT
+certs=$HOME/.local/state/stack/etcd-certs
+mkdir -p "$certs"
+for file in ca.crt server.crt server.key; do
+  docker cp "stack-control-plane:/etc/kubernetes/pki/etcd/$file" "$certs/$file"
+done
+chmod 600 "$certs/server.key"
+for _ in {1..30}; do
+  if "$tools/etcdctl" --endpoints=https://127.0.0.1:12379 --cacert="$certs/ca.crt" --cert="$certs/server.crt" --key="$certs/server.key" --command-timeout=2s endpoint health >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+"$tools/etcdctl" --endpoints=https://127.0.0.1:12379 --cacert="$certs/ca.crt" --cert="$certs/server.crt" --key="$certs/server.key" --command-timeout=30s snapshot save "$output"
+"$tools/etcdutl" snapshot status "$output" --write-out=table
 chmod 600 "$output"
 echo "Verified etcd snapshot: $output"
