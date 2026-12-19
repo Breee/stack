@@ -51,7 +51,8 @@ for app in pocket-id litellm; do
     exit 1
   fi
   mkdir -p "$target"
-  chmod 700 "$target"
+  docker run --rm -v "$target:/data" "$postgres_image" chown 999:999 /data
+  docker run --rm --user 999:999 -v "$target:/data" "$postgres_image" chmod 700 /data
   pod=$app-postgres-migration
   kubectl -n "$app" apply -f - <<EOF
 apiVersion: v1
@@ -82,8 +83,9 @@ done
 make destroy
 make setup
 for app in pocket-id litellm; do
+  deployment=${gateway_deployments[$app]}
   kubectl -n "$app" rollout status "statefulset/$app-postgres" --timeout=5m
-  kubectl -n "$app" wait --for=condition=Available "deployment/$app" --timeout=5m
+  kubectl -n "$app" wait --for=condition=Available "deployment/$deployment" --timeout=5m
 done
 curl --fail --silent --show-error --output /dev/null https://id.localhost/
 echo "Recreated. Existing Pocket ID users, passkeys and LiteLLM data were retained."
