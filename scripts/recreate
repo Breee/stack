@@ -74,7 +74,8 @@ spec:
         readOnly: true
 EOF
   kubectl -n "$app" wait --for=condition=Ready "pod/$pod" --timeout=2m
-  kubectl -n "$app" exec "$pod" -- tar -C /source -cf - . | tar -C "$target" -xf -
+  kubectl -n "$app" exec "$pod" -- tar -C /source -cf - . |
+    docker run --rm -i --user 999:999 -v "$target:/data" "$postgres_image" tar -C /data -xf -
   kubectl -n "$app" delete pod "$pod" --wait=true
   docker run --rm -v "$target:/data" "$postgres_image" chown -R 999:999 /data
   docker run --rm --user 999:999 -v "$target:/data:ro" "$postgres_image" test -s /data/pgdata/PG_VERSION
