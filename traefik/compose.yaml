@@ -4,7 +4,7 @@ name: traefik
 # traefik labels on *.localhost. Create the network once: docker network create proxy
 services:
   traefik:
-    image: "traefik:v3.6.7@sha256:a9890c898f379c1905ee5b28342f6b408dc863f08db2dab20e46c267d1ff463a"
+    image: "traefik:v3.8.2@sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968"
     container_name: "traefik"
     restart: unless-stopped
     command:
