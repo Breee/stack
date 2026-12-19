@@ -50,7 +50,8 @@ for app in pocket-id litellm; do
     echo "Refusing to overwrite non-empty $target" >&2
     exit 1
   fi
-  mkdir -m 700 "$target"
+  mkdir -p "$target"
+  chmod 700 "$target"
   pod=$app-postgres-migration
   kubectl -n "$app" apply -f - <<EOF
 apiVersion: v1
