@@ -14,7 +14,9 @@ git diff --quiet HEAD -- Makefile cluster k8s scripts/recreate scripts/etcd-snap
 }
 docker info >/dev/null
 for app in pocket-id litellm; do
-  kubectl -n "$app" get pvc "data-$app-postgres-0" >/dev/null
+  kubectl -n "$app" get pvc "data-$app-postgres-0" >/dev/null 2>&1 || {
+    echo "Persistent databases already migrated; run make setup instead" >&2; exit 1;
+  }
 done
 mkdir -p "$backups"
 chmod 700 "$state" "$backups"

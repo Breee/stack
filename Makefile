@@ -17,7 +17,8 @@ setup:
 	@test "$$(cat /proc/sys/fs/inotify/max_user_instances)" -ge 1024 || { echo "KubeVirt requires fs.inotify.max_user_instances=1024; run: echo 'fs.inotify.max_user_instances = 1024' | sudo tee /etc/sysctl.d/90-stack-inotify.conf && sudo sysctl --system" >&2; exit 1; }
 	kind get clusters | grep -qx stack || kind create cluster --config cluster/kind.yaml
 	$(MAKE) secrets tls
-	@for app in argocd; do \
+	@helm status argocd -n argocd >/dev/null 2>&1 && exit 0; \
+	for app in argocd; do \
 	  repo=$$($(call chart,.repoURL,$$app)); name=$$($(call chart,.chart,$$app)); ver=$$($(call chart,.targetRevision,$$app)); \
 	  ns=$$(yq '.spec.destination.namespace' k8s/apps/$$app.yaml); \
 	  echo "helm $$app $$name $$ver"; \
