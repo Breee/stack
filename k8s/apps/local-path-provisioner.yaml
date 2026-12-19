@@ -33,5 +33,7 @@ spec:
     - group: storage.k8s.io
       kind: StorageClass
       name: standard
-      jqPathExpressions:
-        - .
+      jsonPointers:
+        - /provisioner
+        - /reclaimPolicy
+        - /volumeBindingMode
