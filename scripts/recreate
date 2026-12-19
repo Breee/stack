@@ -42,7 +42,7 @@ done
 # First migration only: stream stopped database files from old PVCs to the host.
 for app in pocket-id litellm; do
   target=$state/$app-postgres
-  if [ -s "$target/pgdata/PG_VERSION" ]; then
+  if docker run --rm --user 999:999 -v "$target:/data:ro" "$postgres_image" test -s /data/pgdata/PG_VERSION; then
     echo "Reusing migrated database at $target"
     continue
   fi
@@ -75,7 +75,7 @@ EOF
   kubectl -n "$app" exec "$pod" -- tar -C /source -cf - . | tar -C "$target" -xf -
   kubectl -n "$app" delete pod "$pod" --wait=true
   docker run --rm -v "$target:/data" "$postgres_image" chown -R 999:999 /data
-  test -s "$target/pgdata/PG_VERSION"
+  docker run --rm --user 999:999 -v "$target:/data:ro" "$postgres_image" test -s /data/pgdata/PG_VERSION
 done
 
 make destroy
