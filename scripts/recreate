@@ -30,9 +30,11 @@ for app in pocket-id litellm; do
   kubectl -n argocd patch application "$app-postgres" --type=merge \
     -p '{"spec":{"syncPolicy":{"automated":null}}}'
 done
+declare -A gateway_deployments=([pocket-id]=pocket-id [litellm]=litellm-litellm)
 for app in pocket-id litellm; do
-  kubectl -n "$app" scale deployment "$app" --replicas=0
-  kubectl -n "$app" rollout status "deployment/$app" --timeout=2m
+  deployment=${gateway_deployments[$app]}
+  kubectl -n "$app" scale deployment "$deployment" --replicas=0
+  kubectl -n "$app" rollout status "deployment/$deployment" --timeout=2m
   kubectl -n "$app" scale statefulset "$app-postgres" --replicas=0
   kubectl -n "$app" wait --for=delete "pod/$app-postgres-0" --timeout=2m
 done
