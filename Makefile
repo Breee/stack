@@ -11,7 +11,7 @@ TLS_KEY := $(TLS_DIR)/localhost-key.pem
 TLS_HOSTS := services.localhost traefik.localhost argocd.localhost id.localhost litellm.localhost kellerkind.localhost
 MKCERT := $(shell command -v mkcert 2>/dev/null || echo $(HOME)/.local/bin/mkcert)
 
-.PHONY: setup secrets tls trust pocket-id-config destroy
+.PHONY: setup secrets tls trust pocket-id-config recreate destroy
 # One-time: cluster, secrets, local TLS and Argo CD, then Argo CD takes over from git.
 setup:
 	@test "$$(cat /proc/sys/fs/inotify/max_user_instances)" -ge 1024 || { echo "KubeVirt requires fs.inotify.max_user_instances=1024; run: echo 'fs.inotify.max_user_instances = 1024' | sudo tee /etc/sysctl.d/90-stack-inotify.conf && sudo sysctl --system" >&2; exit 1; }
@@ -90,6 +90,9 @@ trust:
 	  echo "local CA trusted by Chromium/Brave ($$db)"; \
 	done
 
+
+recreate:
+	scripts/recreate
 
 destroy:
 	kind delete cluster --name stack

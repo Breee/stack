@@ -26,6 +26,10 @@ spec:
       labels:
         app: pocket-id-postgres
     spec:
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: data
       containers:
         - name: postgres
           image: docker.io/library/postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
@@ -40,6 +44,20 @@ spec:
                 secretKeyRef: {name: pocket-id-secrets, key: POSTGRES_PASSWORD}
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_INITDB_ARGS
+              value: --data-checksums
+          args:
+            # One local database; avoid server-sized defaults and idle work.
+            - -c
+            - max_connections=20
+            - -c
+            - shared_buffers=32MB
+            - -c
+            - effective_cache_size=64MB
+            - -c
+            - work_mem=2MB
+            - -c
+            - maintenance_work_mem=16MB
           ports:
             - name: postgres
               containerPort: 5432
@@ -48,16 +66,8 @@ spec:
               command: [sh, -c, 'pg_isready -U "$POSTGRES_USER" -d pocket-id']
             periodSeconds: 5
           resources:
-            requests: {cpu: 50m, memory: 128Mi}
-            limits: {memory: 256Mi}
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {memory: 128Mi}
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        accessModes: [ReadWriteOnce]
-        resources:
-          requests:
-            storage: 2Gi

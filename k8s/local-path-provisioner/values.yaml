@@ -1,0 +1,14 @@
+nodePathMap:
+  - node: DEFAULT_PATH_FOR_NON_LISTED_NODES
+    paths: [/var/lib/stack/local-path]
+storageClass:
+  name: standard
+  defaultClass: true
+  reclaimPolicy: Retain
+  volumeBindingMode: WaitForFirstConsumer
+image:
+  repository: docker.io/kindest/local-path-provisioner
+  tag: v20260820-69b56db7
+helperImage:
+  repository: docker.io/kindest/local-path-helper
+  tag: v20260131-7181c60a

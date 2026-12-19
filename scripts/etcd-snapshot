@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Verified etcd snapshot for disaster recovery; does not alter cluster state.
+set -Eeuo pipefail
+[ "$#" -eq 1 ] || { echo "usage: scripts/etcd-snapshot OUTPUT.db" >&2; exit 2; }
+output=$1
+[ ! -e "$output" ] || { echo "Refusing to overwrite $output" >&2; exit 1; }
+mkdir -p "$(dirname "$output")"
+remote=/tmp/stack-etcd-snapshot.db
+etcd=(docker exec stack-control-plane etcdctl
+  --endpoints=https://127.0.0.1:2379
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt
+  --cert=/etc/kubernetes/pki/etcd/server.crt
+  --key=/etc/kubernetes/pki/etcd/server.key)
+"${etcd[@]}" snapshot save "$remote"
+docker cp "stack-control-plane:$remote" "$output"
+docker exec stack-control-plane rm "$remote"
+docker run --rm -v "$(dirname "$output"):/backup:ro" registry.k8s.io/etcd:3.7.0-0 \
+  etcdutl snapshot status "/backup/$(basename "$output")" --write-out=table
+chmod 600 "$output"
+echo "Verified etcd snapshot: $output"

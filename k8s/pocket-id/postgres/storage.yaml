@@ -1,0 +1,30 @@
+# Host-backed storage is retained when the local kind cluster is deleted.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pocket-id-postgres
+spec:
+  capacity: {storage: 2Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    name: data
+    namespace: pocket-id
+  hostPath:
+    path: /var/lib/stack/pocket-id-postgres
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: pocket-id
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: manual
+  volumeName: pocket-id-postgres
+  resources:
+    requests: {storage: 2Gi}

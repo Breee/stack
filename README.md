@@ -98,9 +98,28 @@ generates new secrets. Database contents are not migrated.
 | `make tls` | Regenerate the local service certificate and cluster TLS Secret |
 | `make pocket-id-config` | Provision Pocket ID admin group and OIDC clients |
 | `make trust` | Trust the local CA in system/browser stores (interactive sudo) |
-| `make destroy` | Delete the cluster (secrets, CA and certificate stay) |
+| `make recreate` | Snapshot etcd, first-migrate PVC data, then recreate kind preserving databases |
+| `make destroy` | Delete the cluster (secrets, CA, certificate and host database files stay) |
 
 The cluster survives reboots (docker restarts the kind node).
+
+### Local persistence and recreation
+
+The kind node mounts `~/.local/state/stack` at `/var/lib/stack`. Pocket ID and
+LiteLLM use fixed `Retain` host-path volumes; their users, passkeys, OIDC clients
+and database contents survive cluster deletion. The local-path provisioner puts
+dynamic claims under `/var/lib/stack/local-path`, also with `Retain`. These files
+are local-only, not a backup against host disk failure.
+
+For the first migration, wait until tests and database writes have stopped, then
+run `make recreate`. It takes a verified etcd snapshot into
+`~/.local/state/stack/backups`, disables application auto-sync, stops both
+PostgreSQL instances, copies their existing PVC data to the host, and recreates
+kind with `make setup`. The commit must already be pushed because Argo CD reads
+the storage definitions from GitHub. The etcd snapshot is disaster-recovery
+material; it is deliberately not restored over the freshly reconciled cluster.
+Do not run the first migration concurrently with workloads. Subsequent
+recreations reuse the host data without copying it again.
 
 ## Disposable VMs
 

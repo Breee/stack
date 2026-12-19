@@ -1,0 +1,30 @@
+# Host-backed storage is retained when the local kind cluster is deleted.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: litellm-postgres
+spec:
+  capacity: {storage: 2Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    name: data
+    namespace: litellm
+  hostPath:
+    path: /var/lib/stack/litellm-postgres
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: litellm
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: manual
+  volumeName: litellm-postgres
+  resources:
+    requests: {storage: 2Gi}

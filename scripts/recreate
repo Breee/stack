@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Recreate kind without losing Pocket ID/passkeys or LiteLLM data on this host.
+set -Eeuo pipefail
+kubectl() { command kubectl --context kind-stack "$@"; }
+state=${STACK_STATE:-$HOME/.local/state/stack}
+backups=$state/backups
+postgres_image=docker.io/library/postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+
+git diff --quiet HEAD -- Makefile cluster k8s scripts/recreate scripts/etcd-snapshot || {
+  echo "Commit the persistence changes before recreation" >&2; exit 1;
+}
+[ "$(git rev-parse HEAD)" = "$(git rev-parse '@{upstream}')" ] || {
+  echo "Push the persistence changes before recreation" >&2; exit 1;
+}
+docker info >/dev/null
+for app in pocket-id litellm; do
+  kubectl -n "$app" get pvc "data-$app-postgres-0" >/dev/null
+done
+mkdir -p "$backups"
+chmod 700 "$state" "$backups"
+etcd_snapshot=$backups/etcd-$(date -u +%Y%m%dT%H%M%SZ).db
+scripts/etcd-snapshot "$etcd_snapshot"
+
+# Prevent Argo CD from recreating databases during the offline copy.
+kubectl -n argocd patch application root --type=merge \
+  -p '{"spec":{"syncPolicy":{"automated":null}}}'
+for app in pocket-id litellm; do
+  kubectl -n argocd patch application "$app" --type=merge \
+    -p '{"spec":{"syncPolicy":{"automated":null}}}'
+  kubectl -n argocd patch application "$app-postgres" --type=merge \
+    -p '{"spec":{"syncPolicy":{"automated":null}}}'
+done
+for app in pocket-id litellm; do
+  kubectl -n "$app" scale deployment "$app" --replicas=0
+  kubectl -n "$app" rollout status "deployment/$app" --timeout=2m
+  kubectl -n "$app" scale statefulset "$app-postgres" --replicas=0
+  kubectl -n "$app" wait --for=delete "pod/$app-postgres-0" --timeout=2m
+done
+
+# First migration only: stream stopped database files from old PVCs to the host.
+for app in pocket-id litellm; do
+  target=$state/$app-postgres
+  if [ -s "$target/pgdata/PG_VERSION" ]; then
+    echo "Reusing migrated database at $target"
+    continue
+  fi
+  if [ -e "$target" ] && [ -n "$(find "$target" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+    echo "Refusing to overwrite non-empty $target" >&2
+    exit 1
+  fi
+  mkdir -m 700 "$target"
+  pod=$app-postgres-migration
+  kubectl -n "$app" apply -f - <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $pod
+spec:
+  restartPolicy: Never
+  containers:
+    - name: reader
+      image: $postgres_image
+      command: [sh, -c, 'sleep infinity']
+      volumeMounts:
+        - {name: source, mountPath: /source, readOnly: true}
+  volumes:
+    - name: source
+      persistentVolumeClaim:
+        claimName: data-$app-postgres-0
+        readOnly: true
+EOF
+  kubectl -n "$app" wait --for=condition=Ready "pod/$pod" --timeout=2m
+  kubectl -n "$app" exec "$pod" -- tar -C /source -cf - . | tar -C "$target" -xf -
+  kubectl -n "$app" delete pod "$pod" --wait=true
+  docker run --rm -v "$target:/data" "$postgres_image" chown -R 999:999 /data
+  test -s "$target/pgdata/PG_VERSION"
+done
+
+make destroy
+make setup
+for app in pocket-id litellm; do
+  kubectl -n "$app" rollout status "statefulset/$app-postgres" --timeout=5m
+  kubectl -n "$app" wait --for=condition=Available "deployment/$app" --timeout=5m
+done
+curl --fail --silent --show-error --output /dev/null https://id.localhost/
+echo "Recreated. Existing Pocket ID users, passkeys and LiteLLM data were retained."
+echo "etcd snapshot: $etcd_snapshot (disaster recovery; not restored over the fresh GitOps cluster)."

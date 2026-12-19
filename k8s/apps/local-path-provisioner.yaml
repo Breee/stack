@@ -1,0 +1,31 @@
+# Dynamic local volumes live on the host-backed kind mount. Fixed PostgreSQL
+# volumes use explicit Retain PVs so their identities survive cluster recreation.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: local-path-provisioner
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: default
+  sources:
+    - ref: values
+      repoURL: https://github.com/Breee/stack.git
+      targetRevision: HEAD
+    - repoURL: https://github.com/rancher/local-path-provisioner.git
+      targetRevision: v0.0.39
+      path: deploy/chart/local-path-provisioner
+      helm:
+        valueFiles:
+          - $values/k8s/local-path-provisioner/values.yaml
+  destination:
+    name: in-cluster
+    namespace: local-path-storage
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
