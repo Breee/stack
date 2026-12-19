@@ -99,6 +99,9 @@ spec:
             - name: PAPERCLIP_OPENCODE_PROVIDERS
               valueFrom:
                 secretKeyRef: {name: paperclip-secrets, key: PAPERCLIP_OPENCODE_PROVIDERS}
+            - name: LITELLM_MASTER_KEY
+              valueFrom:
+                secretKeyRef: {name: paperclip-secrets, key: LITELLM_MASTER_KEY}
           ports:
             - name: http
               containerPort: 3100
