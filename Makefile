@@ -2,17 +2,16 @@ SHELL := bash
 # Chart versions come from k8s/apps/<app>.yaml (Renovate updates them there).
 chart = yq '.spec.sources[] | select(.chart) | $(1)' k8s/apps/$(2).yaml
 KUBECTL := kubectl --context kind-stack
-# Machine-only secrets (never in git), mode 600. The admin password is stored only as a bcrypt hash.
+# Machine-only secrets (never in git), mode 600.
 SECRETS := $(HOME)/.config/stack/secrets.env
 CAROOT ?= $(HOME)/.local/share/mkcert
 TLS_DIR := $(HOME)/.config/stack/tls
 TLS_CERT := $(TLS_DIR)/localhost.pem
 TLS_KEY := $(TLS_DIR)/localhost-key.pem
-TLS_HOSTS := services.localhost traefik.localhost argocd.localhost dex.localhost id.localhost litellm.localhost
+TLS_HOSTS := services.localhost traefik.localhost argocd.localhost id.localhost litellm.localhost kellerkind.localhost
 MKCERT := $(shell command -v mkcert 2>/dev/null || echo $(HOME)/.local/bin/mkcert)
-HASH := uv run -q --with bcrypt python -c 'import bcrypt,sys;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(10)).decode())'
 
-.PHONY: setup secrets tls trust pocket-id-config password destroy
+.PHONY: setup secrets tls trust pocket-id-config destroy
 # One-time: cluster, secrets, local TLS and Argo CD, then Argo CD takes over from git.
 setup:
 	kind get clusters | grep -qx stack || kind create cluster --config cluster/kind.yaml
@@ -27,20 +26,18 @@ setup:
 	$(MAKE) secrets
 	$(MAKE) pocket-id-config
 
-# Safe before enrollment: prints the enrollment URL and leaves Dex active until
-# the OIDC client configuration is committed and synced.
+# Safe before enrollment: prints the enrollment URL; rerun after creating the admin.
 pocket-id-config:
 	@$(KUBECTL) -n pocket-id wait --for=condition=Available deployment/pocket-id --timeout=5m
 	@set -a; . $(SECRETS); set +a; POCKET_ID_CA=$(CAROOT)/rootCA.pem uv run --no-project scripts/configure-pocket-id.py
 
-# First run: asks for the Dex admin password and generates the client secrets. Then applies the cluster Secrets.
+# Generates machine secrets on first run, then applies the cluster Secrets.
 secrets:
 	@if [ ! -f $(SECRETS) ]; then \
 	  mkdir -p $(dir $(SECRETS)); umask 077; \
 	  { echo "ARGOCD_CLIENT_SECRET='$$(openssl rand -hex 24)'"; \
 	    echo "TRAEFIK_CLIENT_SECRET='$$(openssl rand -hex 24)'"; \
 	    echo "TRAEFIK_SESSION_SECRET='$$(openssl rand -hex 16)'"; } > $(SECRETS); \
-	  $(MAKE) -s password APPLY=0 || { rm -f $(SECRETS); exit 1; }; \
 	fi
 	@# Appended when missing, so older secrets files gain new entries. The LiteLLM master key
 	@# also encrypts stored credentials: never change it once the database holds data.
@@ -53,10 +50,7 @@ secrets:
 	grep -q '^OPENROUTER_API_KEY=' $(SECRETS) || { [ -n "$$OPENROUTER_API_KEY" ] || { echo "export OPENROUTER_API_KEY once for make secrets" >&2; exit 1; }; \
 	  echo "OPENROUTER_API_KEY='$$OPENROUTER_API_KEY'" >> $(SECRETS); }
 	@set -a; . $(SECRETS); set +a; \
-	for ns in dex argocd traefik litellm pocket-id; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
-	$(KUBECTL) -n dex create secret generic dex-secrets --from-literal=ADMIN_PASSWORD_HASH="$$ADMIN_PASSWORD_HASH" \
-	  --from-literal=ARGOCD_CLIENT_SECRET="$$ARGOCD_CLIENT_SECRET" --from-literal=TRAEFIK_CLIENT_SECRET="$$TRAEFIK_CLIENT_SECRET" \
-	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	for ns in argocd traefik litellm pocket-id; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
 	$(KUBECTL) -n argocd create secret generic argocd-oidc --from-literal=clientSecret="$$ARGOCD_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n traefik create secret generic traefik-oidc --from-literal=clientSecret="$$TRAEFIK_CLIENT_SECRET" \
@@ -95,16 +89,6 @@ trust:
 	  echo "local CA trusted by Chromium/Brave ($$db)"; \
 	done
 
-# Sets the Dex admin@localhost password (prompted, stored hashed only). Re-run anytime to change it.
-APPLY ?= 1
-password:
-	@read -rsp "Dex password for admin@localhost: " p1; echo; read -rsp "Repeat: " p2; echo; \
-	[ -n "$$p1" ] || { echo "empty password" >&2; exit 1; }; \
-	[ "$$p1" = "$$p2" ] || { echo "passwords differ" >&2; exit 1; }; \
-	h=$$(printf %s "$$p1" | $(HASH)) || exit 1; unset p1 p2; \
-	umask 077; touch $(SECRETS); sed -i '/^ADMIN_PASSWORD/d' $(SECRETS); echo "ADMIN_PASSWORD_HASH='$$h'" >> $(SECRETS); \
-	echo "password hash stored in $(SECRETS)"
-	@if [ "$(APPLY)" = 1 ]; then $(MAKE) -s secrets && $(KUBECTL) -n dex rollout restart deploy/dex >/dev/null && echo "dex restarted"; fi
 
 destroy:
 	kind delete cluster --name stack

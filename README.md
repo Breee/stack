@@ -8,7 +8,6 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 | Homepage | `https://services.localhost` | Dashboard; discovers annotated Ingresses and Traefik IngressRoutes |
 | traefik | `https://traefik.localhost` | Ingress on 127.0.0.1:80/443, with the [traefik-oidc-auth](https://github.com/sevensolutions/traefik-oidc-auth) plugin |
 | Argo CD | `https://argocd.localhost` | GitOps; syncs `k8s/apps` (app of apps) |
-| Dex | `https://dex.localhost` | Legacy password SSO; remove after both Pocket ID login flows are verified |
 | Pocket ID | `https://id.localhost` | YubiKey/passkey-only OIDC provider; enrollment before SSO cutover |
 | LiteLLM | `https://litellm.localhost` | LLM gateway with Pocket ID UI SSO; `/v1` remains API-key protected |
 | KubeVirt | — | Disposable local VMs; use `scripts/vm`, no web UI |
@@ -43,9 +42,8 @@ make setup
 `make setup` does, idempotently:
 
 1. Creates the kind cluster `stack` (`cluster/kind.yaml`).
-2. `make secrets`: on first run asks for the Dex admin password (stored only as a
-   bcrypt hash) and generates client, session, Pocket ID and LiteLLM secrets into
-   `~/.config/stack/secrets.env` (mode 600). Then applies them as cluster Secrets.
+2. `make secrets`: generates client, session, Pocket ID and LiteLLM secrets into
+   `~/.config/stack/secrets.env` (mode 600), then applies them as cluster Secrets.
 3. `make tls`: creates a local mkcert CA and certificate for the service names,
    then installs the certificate and CA into cluster Secrets. Private keys stay
    outside git under `~/.config/stack/tls` and `~/.local/share/mkcert`.
@@ -59,30 +57,25 @@ make setup
    afterward. Group changes preserve other members.
 
 Run `make trust` once (prompts for sudo) to install the CA in the system and
-browser trust stores. Log in at `https://argocd.localhost` as
-`admin@stack.localhost` while Dex remains the configured provider.
+browser trust stores. Sign in to services with your Pocket ID YubiKey.
 
-### Pocket ID migration
+### Pocket ID
 
-Pocket ID runs alongside Dex at `https://id.localhost`. Initial admin creation
-and YubiKey enrollment are interactive; public signups are disabled. Then
+Pocket ID at `https://id.localhost` is the only login provider. Initial admin
+creation and YubiKey enrollment are interactive; public signups are disabled. Then
 `make pocket-id-config` selects the initial admin, provisions the `admins` group
-and Argo CD/Traefik clients, and the git configuration switches both services
-to Pocket ID. Only members of `admins` can use them; the initial admin is added
-automatically. The deployment requires trusted HTTPS, restricts authenticators
-to security keys, and uses its own PostgreSQL database.
+and Argo CD/Traefik/LiteLLM clients. Only members of `admins` can use them; the
+initial admin is added automatically. The deployment requires trusted HTTPS,
+restricts authenticators to security keys, and uses its own PostgreSQL database.
 
-`make secrets` must run after adding a new protected hostname so Traefik's
-callback list stays current.
-
-Keep Dex until both `https://argocd.localhost` and `https://traefik.localhost`
-have been verified with your YubiKey. The local CA is valid only on this machine;
-moving to a real domain later can replace mkcert with publicly trusted certificates.
+Rerun `make pocket-id-config` after adding a new protected hostname so Traefik's
+callback list stays current. The local CA is valid only on this machine; moving
+to a real domain later can replace mkcert with publicly trusted certificates.
 
 ### Moving to a new machine
 
 Copy `~/.config/stack/secrets.env` over before `make setup` to keep the same
-password and the LiteLLM master key (it encrypts credentials stored in the
+OIDC client credentials and the LiteLLM master key (it encrypts credentials stored in the
 database; never change it once the database holds data). Without it, setup
 generates new secrets. Database contents are not migrated.
 
@@ -90,7 +83,6 @@ generates new secrets. Database contents are not migrated.
 
 | Command | What |
 |---|---|
-| `make password` | Change the Dex admin password (restarts Dex) |
 | `make secrets` | Re-apply Secrets from the secrets file |
 | `make tls` | Regenerate the local service certificate and cluster TLS Secret |
 | `make pocket-id-config` | Provision Pocket ID admin group and OIDC clients |
@@ -156,7 +148,7 @@ majors need review. Argo CD picks up merged changes automatically.
 
 ## Adding an app
 
-1. Add `k8s/apps/<app>.yaml` (see `k8s/apps/dex.yaml`) and `k8s/<app>/values.yaml`.
+1. Add `k8s/apps/<app>.yaml` (see `k8s/apps/traefik.yaml`) and `k8s/<app>/values.yaml`.
 2. Expose it with an Ingress on `<app>.localhost` and add its hostname to
    `TLS_HOSTS` in the Makefile, then run `make tls`.
 3. For SSO, add the middleware `traefik-oidc@kubernetescrd` and add
