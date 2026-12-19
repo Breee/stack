@@ -28,7 +28,7 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
-      - ServerSideApply=true
+      - ServerSideApply=false
   ignoreDifferences:
     - group: storage.k8s.io
       kind: StorageClass
