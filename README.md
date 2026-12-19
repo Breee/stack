@@ -11,6 +11,7 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 | Dex | `https://dex.localhost` | Legacy password SSO; remove after both Pocket ID login flows are verified |
 | Pocket ID | `https://id.localhost` | YubiKey/passkey-only OIDC provider; enrollment before SSO cutover |
 | LiteLLM | `https://litellm.localhost` | LLM gateway with Pocket ID UI SSO; `/v1` remains API-key protected |
+| KubeVirt | — | Disposable local VMs; use `scripts/vm`, no web UI |
 
 ## Layout
 
@@ -27,6 +28,9 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 ## Requirements
 
 `docker`, `kind`, `kubectl`, `helm`, `yq`, `uv`, `openssl`, `mkcert`.
+Disposable VMs also require `/dev/kvm`, OpenSSH and the
+[`virtctl` Krew plugin](https://kubevirt.io/user-guide/user_workloads/virtctl_client_tool/#install-virtctl-with-krew)
+(`kubectl krew install virt`).
 
 ## Setup (new machine)
 
@@ -94,6 +98,54 @@ generates new secrets. Database contents are not migrated.
 | `make destroy` | Delete the cluster (secrets, CA and certificate stay) |
 
 The cluster survives reboots (docker restarts the kind node).
+
+## Disposable VMs
+
+KubeVirt runs hardware-virtualized Ubuntu 24.04 VMs in the `vms` namespace.
+These are short-lived development and test machines, not managed zero sandboxes.
+`virtctl` supplies VM creation, SSH and console access; no ingress or public port
+is created. The root disk is an ephemeral container disk: **deleting a VM deletes
+its disk, installed packages, files and SSH key**. Store anything you want to keep
+elsewhere. There is no persistent volume, backup or software-emulation fallback.
+
+Install the client plugin once, then create a VM (2 CPUs and 4 GiB RAM by default):
+
+```bash
+kubectl krew install virt
+scripts/vm create testvm
+scripts/vm ssh testvm
+```
+
+The first command generates a dedicated SSH keypair and a VM manifest under
+`~/.local/state/stack/vms/testvm/` (override the parent state directory with
+`XDG_STATE_HOME`). Only the public key is passed to cloud-init. Log in as `ubuntu`;
+the key is required and no password is configured. Each VM's known-hosts file is
+separate, so recreating a name does not reuse trust in the previous machine.
+
+Useful commands:
+
+```bash
+scripts/vm ssh testvm --command='uname -a'  # run a command without a shell
+scripts/vm console testvm                   # serial console; Ctrl-] exits
+scripts/vm list                             # all VMs, including externally created ones
+scripts/vm delete testvm                    # irreversible: deletes VM, disk and local key
+```
+
+Size a VM before creation:
+
+```bash
+VM_CPUS=4 VM_MEMORY=8Gi scripts/vm create bigvm
+```
+
+The default cluster context is `kind-stack`; set `KUBECTL_CONTEXT` to use another
+KubeVirt-enabled cluster. The Ubuntu container-disk image is pinned by digest in
+`scripts/vm`. KubeVirt itself is pinned in `k8s/kubevirt/` and deployed by Argo CD.
+
+To call the underlying client directly, use the generated per-VM key:
+
+```bash
+kubectl virt ssh -n vms -i ~/.local/state/stack/vms/testvm/id_ed25519 ubuntu@testvm
+```
 
 ## Updates
 

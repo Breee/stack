@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Disposable Ubuntu VMs on the local kind cluster. No VM data is stored in git.
+set -euo pipefail
+
+namespace=vms
+# Renovate: datasource=docker depName=quay.io/containerdisks/ubuntu versioning=docker
+image='quay.io/containerdisks/ubuntu@sha256:4c3c2730d1039033e9d1a53614e4a7b1af765ba0392c6862020e95fb20900de1'
+state=${XDG_STATE_HOME:-$HOME/.local/state}/stack/vms
+
+usage() {
+  cat <<'EOF'
+Usage:
+  scripts/vm create NAME
+  scripts/vm ssh NAME [VIRTCTL_SSH_OPTIONS...]
+  scripts/vm console NAME
+  scripts/vm list
+  scripts/vm delete NAME
+
+Defaults: 2 CPUs, 4 GiB RAM, ubuntu user, a dedicated key per VM.
+Environment: VM_CPUS, VM_MEMORY, KUBECTL_CONTEXT (default kind-stack).
+State: ~/.local/state/stack/vms (keys and generated manifests; never commit).
+EOF
+}
+
+die() { printf 'vm: %s\n' "$*" >&2; exit 1; }
+valid_name() { [[ $1 =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] && ((${#1} <= 63)); }
+kubectl_cmd() { kubectl --context "${KUBECTL_CONTEXT:-kind-stack}" "$@"; }
+
+check() {
+  command -v kubectl >/dev/null || die 'kubectl is required'
+  kubectl virt version --client >/dev/null 2>&1 || die 'virtctl plugin required: kubectl krew install virt'
+  kubectl_cmd -n kubevirt wait kubevirt/kubevirt --for=condition=Available --timeout=10s >/dev/null || die 'KubeVirt is not available; check: kubectl --context kind-stack -n argocd get application kubevirt'
+}
+
+create() {
+  local name=$1 cpus=${VM_CPUS:-2} memory=${VM_MEMORY:-4Gi} dir=$state/$1
+  valid_name "$name" || die 'NAME must be a lowercase DNS name (at most 63 characters)'
+  [[ $cpus =~ ^[1-9][0-9]*$ ]] || die 'VM_CPUS must be a positive integer'
+  [[ $memory =~ ^[1-9][0-9]*(Mi|Gi)$ ]] || die 'VM_MEMORY must be Mi or Gi (for example 4Gi)'
+  check
+  kubectl_cmd auth can-i create virtualmachines -n "$namespace" >/dev/null || die "you cannot create VMs in namespace $namespace"
+  ! kubectl_cmd -n "$namespace" get vm "$name" >/dev/null 2>&1 || die "$name already exists; use: scripts/vm delete $name"
+  [[ ! -e $dir ]] || die "local state already exists: $dir; remove it only if its VM is gone"
+  mkdir -p "$dir"
+  chmod 700 "$state" "$dir"
+  ssh-keygen -q -t ed25519 -N '' -C "stack-vm-$name" -f "$dir/id_ed25519"
+  kubectl virt --context "${KUBECTL_CONTEXT:-kind-stack}" create vm \
+    --name "$name" --namespace "$namespace" --memory "$memory" \
+    --termination-grace-period 5 --volume-containerdisk "src:$image" \
+    --user ubuntu --ssh-key "$(<"$dir/id_ed25519.pub")" \
+    > "$dir/vm.yaml"
+  yq -i ".spec.template.spec.domain.cpu.cores = $cpus" "$dir/vm.yaml"
+  if ! kubectl_cmd apply -f "$dir/vm.yaml"; then rm -rf "$dir"; die 'VM was not created'; fi
+  printf 'creating %s (%s CPUs, %s RAM)\n' "$name" "$cpus" "$memory"
+  kubectl_cmd -n "$namespace" wait "vmi/$name" --for=jsonpath='{.status.phase}'=Running --timeout=5m
+  printf 'ready: scripts/vm ssh %s\n' "$name"
+}
+
+ssh_vm() {
+  local name=$1 dir=$state/$1
+  shift
+  valid_name "$name" || die 'invalid NAME'
+  [[ -r $dir/id_ed25519 ]] || die "no local key for $name; check: scripts/vm list"
+  exec kubectl virt --context "${KUBECTL_CONTEXT:-kind-stack}" ssh \
+    --namespace "$namespace" --username ubuntu --identity-file "$dir/id_ed25519" \
+    --known-hosts "$dir/known_hosts" --local-ssh-opts='-o IdentitiesOnly=yes' \
+    "$@" "vm/$name"
+}
+
+delete_vm() {
+  local name=$1
+  valid_name "$name" || die 'invalid NAME'
+  check
+  kubectl_cmd -n "$namespace" delete vm "$name" --wait=true
+  rm -rf -- "${state:?}/$name"
+  printf 'deleted %s (ephemeral disk and SSH key removed)\n' "$name"
+}
+
+((${#@} > 0)) || { usage; exit 2; }
+command_name=$1
+shift
+case "$command_name" in
+  create) (($# == 1)) || { usage; exit 2; }; create "$@" ;;
+  ssh) (($# >= 1)) || { usage; exit 2; }; ssh_vm "$@" ;;
+  list) check; kubectl_cmd -n "$namespace" get vm ;;
+  delete) (($# == 1)) || { usage; exit 2; }; delete_vm "$@" ;;
+  console) (($# == 1)) || { usage; exit 2; }; exec kubectl virt --context "${KUBECTL_CONTEXT:-kind-stack}" console --namespace "$namespace" "$1" ;;
+  -h|--help|help) usage ;;
+  *) usage; exit 2 ;;
+esac

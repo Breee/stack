@@ -1,0 +1,5 @@
+# VM definitions, SSH keys and state stay outside git; scripts/vm manages them.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vms
