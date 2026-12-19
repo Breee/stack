@@ -100,7 +100,8 @@ is created. The root disk is an ephemeral container disk: **deleting a VM delete
 its disk, installed packages, files and SSH key**. Store anything you want to keep
 elsewhere. There is no persistent volume, backup or software-emulation fallback.
 
-Install the client plugin once, then create a VM (2 CPUs and 4 GiB RAM by default):
+Install the client plugin once, then create a VM (2 CPUs and 4 GiB RAM by default,
+the minimum for zero plus OpenShell and a small development workload):
 
 ```bash
 kubectl krew install virt

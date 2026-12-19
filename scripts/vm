@@ -37,6 +37,9 @@ create() {
   valid_name "$name" || die 'NAME must be a lowercase DNS name (at most 63 characters)'
   [[ $cpus =~ ^[1-9][0-9]*$ ]] || die 'VM_CPUS must be a positive integer'
   [[ $memory =~ ^[1-9][0-9]*(Mi|Gi)$ ]] || die 'VM_MEMORY must be Mi or Gi (for example 4Gi)'
+  local mib=${memory%[MG]i}
+  [[ $memory == *Gi ]] && mib=$((mib * 1024))
+  ((cpus >= 2 && mib >= 4096)) || die 'zero + OpenShell needs at least 2 CPUs and 4 GiB RAM'
   check
   kubectl_cmd auth can-i create virtualmachines -n "$namespace" >/dev/null || die "you cannot create VMs in namespace $namespace"
   ! kubectl_cmd -n "$namespace" get vm "$name" >/dev/null 2>&1 || die "$name already exists; use: scripts/vm delete $name"
