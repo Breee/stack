@@ -16,8 +16,8 @@ Usage:
   scripts/vm list
   scripts/vm delete NAME
 
-Defaults: 2 CPUs, 4 GiB RAM, ubuntu user, a dedicated key per VM.
-Environment: VM_CPUS, VM_MEMORY, KUBECTL_CONTEXT (default kind-stack).
+Defaults: 2 CPUs, 4 GiB RAM, 20 GiB /home, ubuntu user, a dedicated key per VM.
+Environment: VM_CPUS, VM_MEMORY, VM_DISK, KUBECTL_CONTEXT (default kind-stack).
 State: ~/.local/state/stack/vms (keys and generated manifests; never commit).
 EOF
 }
@@ -33,10 +33,11 @@ check() {
 }
 
 create() {
-  local name=$1 cpus=${VM_CPUS:-2} memory=${VM_MEMORY:-4Gi} dir=$state/$1
+  local name=$1 cpus=${VM_CPUS:-2} memory=${VM_MEMORY:-4Gi} disk=${VM_DISK:-20Gi} dir=$state/$1
   valid_name "$name" || die 'NAME must be a lowercase DNS name (at most 63 characters)'
   [[ $cpus =~ ^[1-9][0-9]*$ ]] || die 'VM_CPUS must be a positive integer'
   [[ $memory =~ ^[1-9][0-9]*(Mi|Gi)$ ]] || die 'VM_MEMORY must be Mi or Gi (for example 4Gi)'
+  [[ $disk =~ ^[1-9][0-9]*(Mi|Gi)$ ]] || die 'VM_DISK must be Mi or Gi (for example 20Gi)'
   local mib=${memory%[MG]i}
   [[ $memory == *Gi ]] && mib=$((mib * 1024))
   ((cpus >= 2 && mib >= 4096)) || die 'zero + OpenShell needs at least 2 CPUs and 4 GiB RAM'
@@ -55,8 +56,13 @@ create() {
   yq -i ".spec.template.spec.domain.cpu.cores = $cpus | .spec.template.spec.hostname = \"$name\" |
     .spec.template.spec.domain.devices.disks = [
       {\"name\": \"$name-containerdisk-0\", \"disk\": {\"bus\": \"virtio\"}},
-      {\"name\": \"cloudinitdisk\", \"disk\": {\"bus\": \"virtio\"}}
+      {\"name\": \"cloudinitdisk\", \"disk\": {\"bus\": \"virtio\"}},
+      {\"name\": \"workdisk\", \"disk\": {\"bus\": \"virtio\"}}
     ] |
+    .spec.template.spec.volumes += [
+      {\"name\": \"workdisk\", \"emptyDisk\": {\"capacity\": \"$disk\"}}
+    ] |
+    (.spec.template.spec.volumes[] | select(.name == \"cloudinitdisk\") | .cloudInitNoCloud.userData) += \"\nbootcmd:\n  - [mkfs.ext4, -F, -L, stack-work, /dev/vdc]\n  - [mkdir, -p, /srv/stack-work]\n  - [mount, /dev/vdc, /srv/stack-work]\n  - [mkdir, -p, /srv/stack-work/home, /srv/stack-work/usr-local/bin, /srv/stack-work/opt, /srv/stack-work/apt/lists/partial, /srv/stack-work/apt-cache/archives/partial, /srv/stack-work/containers, /srv/stack-work/var-tmp, /home, /usr/local, /var/lib/apt/lists/partial, /var/cache/apt/archives/partial, /var/lib/containers, /opt, /var/tmp]\n  - [mount, --bind, /srv/stack-work/home, /home]\n  - [mount, --bind, /srv/stack-work/usr-local, /usr/local]\n  - [mount, --bind, /srv/stack-work/opt, /opt]\n  - [mount, --bind, /srv/stack-work/apt, /var/lib/apt]\n  - [mount, --bind, /srv/stack-work/apt-cache, /var/cache/apt]\n  - [mount, --bind, /srv/stack-work/containers, /var/lib/containers]\n  - [mount, --bind, /srv/stack-work/var-tmp, /var/tmp]\n  - [chmod, \"1777\", /var/tmp]\nwrite_files:\n  - path: /etc/fstab\n    append: true\n    content: |\n      /dev/vdc /srv/stack-work ext4 defaults 0 0\n      /srv/stack-work/home /home none bind 0 0\n      /srv/stack-work/usr-local /usr/local none bind 0 0\n      /srv/stack-work/opt /opt none bind 0 0\n      /srv/stack-work/apt /var/lib/apt none bind 0 0\n      /srv/stack-work/apt-cache /var/cache/apt none bind 0 0\n      /srv/stack-work/containers /var/lib/containers none bind 0 0\n      /srv/stack-work/var-tmp /var/tmp none bind 0 0\n\" |
     .spec.template.spec.domain.devices.interfaces = [
       {\"name\": \"default\", \"masquerade\": {}}
     ] |

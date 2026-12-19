@@ -107,9 +107,11 @@ The cluster survives reboots (docker restarts the kind node).
 KubeVirt runs hardware-virtualized Ubuntu 24.04 VMs in the `vms` namespace.
 These are short-lived development and test machines, not managed zero sandboxes.
 `virtctl` supplies VM creation and console access; SSH uses a loopback-only
-port-forward, so no ingress or public port is created. The root disk is an ephemeral container disk: **deleting a VM deletes
-its disk, installed packages, files and SSH key**. Store anything you want to keep
-elsewhere. There is no persistent volume, backup or software-emulation fallback.
+port-forward, so no ingress or public port is created. The root disk is an ephemeral
+container disk. A sparse 20 GiB empty disk provides `/home`, `/opt`, `/usr/local`,
+apt data, `/var/tmp` and container storage. **Deleting a VM deletes both disks, installed packages, files and SSH
+key**. Store anything you want to keep elsewhere. There is no persistent volume,
+backup or software-emulation fallback.
 
 Install the client plugin once, then create a VM (2 CPUs and 4 GiB RAM by default,
 the minimum for zero plus OpenShell and a small development workload):
@@ -138,7 +140,7 @@ scripts/vm delete testvm                    # irreversible: deletes VM, disk and
 Size a VM before creation:
 
 ```bash
-VM_CPUS=4 VM_MEMORY=8Gi scripts/vm create bigvm
+VM_CPUS=4 VM_MEMORY=8Gi VM_DISK=40Gi scripts/vm create bigvm
 ```
 
 The default cluster context is `kind-stack`; set `KUBECTL_CONTEXT` to use another
