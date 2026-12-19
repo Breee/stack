@@ -61,7 +61,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: prepare-storage
-          image: busybox:1.37.0@sha256:ab33eacc8251e3807b85bb6dba570e4698c3998eca9f0fc2ccb60575d56390
+          image: docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
           command: ["sh", "-c", "chown -R 1000:1000 /paperclip"]
           securityContext:
             runAsUser: 0
