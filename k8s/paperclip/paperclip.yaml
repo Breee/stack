@@ -59,6 +59,20 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        - name: prepare-storage
+          image: busybox:1.37.0@sha256:ab33eacc8251e3807b85bb6dba570e4698c3998eca9f0fc2ccb60575d56390
+          command: ["sh", "-c", "chown -R 1000:1000 /paperclip"]
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, DAC_OVERRIDE, FOWNER]
+          volumeMounts:
+            - name: data
+              mountPath: /paperclip
       containers:
         - name: paperclip
           image: ghcr.io/paperclipai/paperclip:latest@sha256:c02c4afdcd7557abb4c710fad5c0a8dd0c2d03fe5780e6444ba08775b93c13fc
