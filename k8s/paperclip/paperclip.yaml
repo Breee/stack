@@ -1,0 +1,143 @@
+# Host-backed storage retains Paperclip's database and workspaces across recreation.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: paperclip
+spec:
+  capacity: {storage: 10Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    name: data
+    namespace: paperclip
+  hostPath:
+    path: /var/lib/stack/paperclip
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: manual
+  volumeName: paperclip
+  resources:
+    requests: {storage: 10Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paperclip
+spec:
+  selector:
+    app.kubernetes.io/name: paperclip
+  ports:
+    - name: http
+      port: 3100
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paperclip
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: paperclip
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: paperclip
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: paperclip
+          image: ghcr.io/paperclipai/paperclip:latest@sha256:c02c4afdcd7557abb4c710fad5c0a8dd0c2d03fe5780e6444ba08775b93c13fc
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: PAPERCLIP_PUBLIC_URL
+              value: https://paperclip.localhost
+            - name: PAPERCLIP_OPENCODE_SMALL_MODEL
+              value: litellm/economy
+            - name: NODE_EXTRA_CA_CERTS
+              value: /etc/stack-ca/rootCA.pem
+            - name: BETTER_AUTH_SECRET
+              valueFrom:
+                secretKeyRef: {name: paperclip-secrets, key: BETTER_AUTH_SECRET}
+            - name: PAPERCLIP_TOOL_ACTION_SIGNING_SECRET
+              valueFrom:
+                secretKeyRef: {name: paperclip-secrets, key: PAPERCLIP_TOOL_ACTION_SIGNING_SECRET}
+            - name: PAPERCLIP_OPENCODE_PROVIDERS
+              valueFrom:
+                secretKeyRef: {name: paperclip-secrets, key: PAPERCLIP_OPENCODE_PROVIDERS}
+          ports:
+            - name: http
+              containerPort: 3100
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - name: data
+              mountPath: /paperclip
+            - name: local-ca
+              mountPath: /etc/stack-ca
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: data
+        - name: local-ca
+          secret:
+            secretName: local-oidc-ca
+            items:
+              - key: ca.pem
+                path: rootCA.pem
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: paperclip
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: traefik-oidc@kubernetescrd
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: Paperclip
+    gethomepage.dev/group: Agents
+    gethomepage.dev/icon: paperclip.png
+    gethomepage.dev/description: Agent orchestration
+    gethomepage.dev/href: https://paperclip.localhost
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: paperclip.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: paperclip
+                port:
+                  name: http
