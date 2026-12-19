@@ -11,7 +11,7 @@ usage() {
   cat <<'EOF'
 Usage:
   scripts/vm create NAME
-  scripts/vm ssh NAME [VIRTCTL_SSH_OPTIONS...]
+  scripts/vm ssh NAME [SSH_OPTIONS...] [COMMAND...]
   scripts/vm console NAME
   scripts/vm list
   scripts/vm delete NAME
@@ -52,23 +52,37 @@ create() {
     --termination-grace-period 5 --volume-containerdisk "src:$image" \
     --user ubuntu --ssh-key "$(<"$dir/id_ed25519.pub")" \
     > "$dir/vm.yaml"
-  yq -i ".spec.template.spec.domain.cpu.cores = $cpus" "$dir/vm.yaml"
+  yq -i ".spec.template.spec.domain.cpu.cores = $cpus | .spec.template.spec.hostname = \"$name\" |
+    .spec.template.spec.domain.devices.disks = [
+      {\"name\": \"$name-containerdisk-0\", \"disk\": {\"bus\": \"virtio\"}},
+      {\"name\": \"cloudinitdisk\", \"disk\": {\"bus\": \"virtio\"}}
+    ] |
+    .spec.template.spec.domain.devices.interfaces = [
+      {\"name\": \"default\", \"masquerade\": {}}
+    ] |
+    .spec.template.spec.networks = [{\"name\": \"default\", \"pod\": {}}]" "$dir/vm.yaml"
   if ! kubectl_cmd apply -f "$dir/vm.yaml"; then rm -rf "$dir"; die 'VM was not created'; fi
   printf 'creating %s (%s CPUs, %s RAM)\n' "$name" "$cpus" "$memory"
+  kubectl_cmd -n "$namespace" wait --for=create "vmi/$name" --timeout=1m
   kubectl_cmd -n "$namespace" wait "vmi/$name" --for=jsonpath='{.status.phase}'=Running --timeout=5m
   printf 'ready: scripts/vm ssh %s\n' "$name"
 }
 
-ssh_vm() {
+ssh_vm() (
   local name=$1 dir=$state/$1
   shift
+  local command
+  if (($# == 1)); then command=$1; elif (($#)); then command=$(printf '%q ' "$@"); else command=''; fi
   valid_name "$name" || die 'invalid NAME'
   [[ -r $dir/id_ed25519 ]] || die "no local key for $name; check: scripts/vm list"
-  exec kubectl virt --context "${KUBECTL_CONTEXT:-kind-stack}" ssh \
-    --namespace "$namespace" --username ubuntu --identity-file "$dir/id_ed25519" \
-    --known-hosts "$dir/known_hosts" --local-ssh-opts='-o IdentitiesOnly=yes' \
-    "$@" "vm/$name"
-}
+  : > "$dir/known_hosts"
+  chmod 600 "$dir/id_ed25519" "$dir/known_hosts"
+  ssh -i "$dir/id_ed25519" -o IdentitiesOnly=yes \
+    -o UserKnownHostsFile="$dir/known_hosts" -o StrictHostKeyChecking=accept-new \
+    -o ConnectTimeout=5 \
+    -o ProxyCommand="kubectl virt --context ${KUBECTL_CONTEXT:-kind-stack} port-forward --stdio=true --namespace $namespace vm/$name 22" \
+    "ubuntu@$name" "$command"
+)
 
 delete_vm() {
   local name=$1

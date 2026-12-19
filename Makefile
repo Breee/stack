@@ -14,6 +14,7 @@ MKCERT := $(shell command -v mkcert 2>/dev/null || echo $(HOME)/.local/bin/mkcer
 .PHONY: setup secrets tls trust pocket-id-config destroy
 # One-time: cluster, secrets, local TLS and Argo CD, then Argo CD takes over from git.
 setup:
+	@test "$$(cat /proc/sys/fs/inotify/max_user_instances)" -ge 1024 || { echo "KubeVirt requires fs.inotify.max_user_instances=1024; run: echo 'fs.inotify.max_user_instances = 1024' | sudo tee /etc/sysctl.d/90-stack-inotify.conf && sudo sysctl --system" >&2; exit 1; }
 	kind get clusters | grep -qx stack || kind create cluster --config cluster/kind.yaml
 	$(MAKE) secrets tls
 	@for app in argocd; do \

@@ -29,7 +29,18 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 `docker`, `kind`, `kubectl`, `helm`, `yq`, `uv`, `openssl`, `mkcert`.
 Disposable VMs also require `/dev/kvm`, OpenSSH and the
 [`virtctl` Krew plugin](https://kubevirt.io/user-guide/user_workloads/virtctl_client_tool/#install-virtctl-with-krew)
-(`kubectl krew install virt`).
+(`kubectl krew install virt`). The shared inotify instance limit must be at least
+1024; otherwise KubeVirt's handler cannot start alongside the other local services:
+
+```bash
+echo 'fs.inotify.max_user_instances = 1024' | sudo tee /etc/sysctl.d/90-stack-inotify.conf
+sudo sysctl --system
+```
+
+To retain a stricter limit, increase it only for this host; no KubeVirt emulation is enabled.
+
+`make setup` also checks this requirement and stops with the command above when
+it is too low.
 
 ## Setup (new machine)
 
@@ -95,8 +106,8 @@ The cluster survives reboots (docker restarts the kind node).
 
 KubeVirt runs hardware-virtualized Ubuntu 24.04 VMs in the `vms` namespace.
 These are short-lived development and test machines, not managed zero sandboxes.
-`virtctl` supplies VM creation, SSH and console access; no ingress or public port
-is created. The root disk is an ephemeral container disk: **deleting a VM deletes
+`virtctl` supplies VM creation and console access; SSH uses a loopback-only
+port-forward, so no ingress or public port is created. The root disk is an ephemeral container disk: **deleting a VM deletes
 its disk, installed packages, files and SSH key**. Store anything you want to keep
 elsewhere. There is no persistent volume, backup or software-emulation fallback.
 
@@ -118,7 +129,7 @@ separate, so recreating a name does not reuse trust in the previous machine.
 Useful commands:
 
 ```bash
-scripts/vm ssh testvm --command='uname -a'  # run a command without a shell
+scripts/vm ssh testvm 'uname -a'               # run a command without a shell
 scripts/vm console testvm                   # serial console; Ctrl-] exits
 scripts/vm list                             # all VMs, including externally created ones
 scripts/vm delete testvm                    # irreversible: deletes VM, disk and local key
@@ -134,11 +145,10 @@ The default cluster context is `kind-stack`; set `KUBECTL_CONTEXT` to use anothe
 KubeVirt-enabled cluster. The Ubuntu container-disk image is pinned by digest in
 `scripts/vm`. KubeVirt itself is pinned in `k8s/kubevirt/` and deployed by Argo CD.
 
-To call the underlying client directly, use the generated per-VM key:
-
-```bash
-kubectl virt ssh -n vms -i ~/.local/state/stack/vms/testvm/id_ed25519 ubuntu@testvm
-```
+`ssh` accepts a command after the VM name. Quote a command containing spaces or
+shell syntax so it reaches the guest as one argument. KubeVirt tunnels it through
+the API server directly to the guest; no listener, ingress or public port is
+created.
 
 ## Updates
 
