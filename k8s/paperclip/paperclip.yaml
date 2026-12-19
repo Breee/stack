@@ -106,6 +106,9 @@ spec:
             httpGet:
               path: /api/health
               port: http
+              httpHeaders:
+                - name: Host
+                  value: paperclip.localhost
             initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 5
