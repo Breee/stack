@@ -8,7 +8,7 @@ CAROOT ?= $(HOME)/.local/share/mkcert
 TLS_DIR := $(HOME)/.config/stack/tls
 TLS_CERT := $(TLS_DIR)/localhost.pem
 TLS_KEY := $(TLS_DIR)/localhost-key.pem
-TLS_HOSTS := services.localhost traefik.localhost argocd.localhost id.localhost litellm.localhost kellerkind.localhost paperclip.localhost
+TLS_HOSTS := services.localhost traefik.localhost argocd.localhost id.localhost litellm.localhost kellerkind.localhost paperclip.localhost openhands.localhost
 MKCERT := $(shell command -v mkcert 2>/dev/null || echo $(HOME)/.local/bin/mkcert)
 
 .PHONY: setup secrets tls trust pocket-id-config recreate destroy
@@ -51,10 +51,12 @@ secrets:
 	grep -q '^POCKET_ID_API_KEY=' $(SECRETS) || echo "POCKET_ID_API_KEY='$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^PAPERCLIP_AUTH_SECRET=' $(SECRETS) || echo "PAPERCLIP_AUTH_SECRET='$$(openssl rand -hex 32)'" >> $(SECRETS); \
 	grep -q '^PAPERCLIP_SIGNING_SECRET=' $(SECRETS) || echo "PAPERCLIP_SIGNING_SECRET='$$(openssl rand -hex 32)'" >> $(SECRETS); \
+	grep -q '^OPENHANDS_SECRET_KEY=' $(SECRETS) || echo "OPENHANDS_SECRET_KEY='$$(openssl rand -hex 32)'" >> $(SECRETS); \
+	grep -q '^OPENHANDS_SESSION_KEY=' $(SECRETS) || echo "OPENHANDS_SESSION_KEY='$$(openssl rand -hex 32)'" >> $(SECRETS); \
 	grep -q '^OPENROUTER_API_KEY=' $(SECRETS) || { [ -n "$$OPENROUTER_API_KEY" ] || { echo "export OPENROUTER_API_KEY once for make secrets" >&2; exit 1; }; \
 	  echo "OPENROUTER_API_KEY='$$OPENROUTER_API_KEY'" >> $(SECRETS); }
 	@set -a; . $(SECRETS); set +a; \
-	for ns in argocd traefik litellm pocket-id paperclip; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
+	for ns in argocd traefik litellm pocket-id paperclip openhands; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
 	$(KUBECTL) -n argocd create secret generic argocd-oidc --from-literal=clientSecret="$$ARGOCD_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n traefik create secret generic traefik-oidc --from-literal=clientSecret="$$TRAEFIK_CLIENT_SECRET" \
@@ -76,6 +78,13 @@ secrets:
 	  --from-literal=PAPERCLIP_TOOL_ACTION_SIGNING_SECRET="$$PAPERCLIP_SIGNING_SECRET" \
 	  --from-literal=PAPERCLIP_OPENCODE_PROVIDERS="{\"litellm\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"LiteLLM\",\"options\":{\"baseURL\":\"https://litellm.localhost/v1\",\"apiKey\":\"{env:LITELLM_MASTER_KEY}\"},\"models\":{\"economy\":{},\"balanced\":{},\"strong\":{},\"expert\":{},\"auto\":{}}}}" \
 	  --from-literal=LITELLM_MASTER_KEY="$$LITELLM_MASTER_KEY" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	$(KUBECTL) -n openhands create secret generic openhands-secrets \
+	  --from-literal=OH_SECRET_KEY="$$OPENHANDS_SECRET_KEY" \
+	  --from-literal=SESSION_API_KEY="$$OPENHANDS_SESSION_KEY" \
+	  --from-literal=LITELLM_MASTER_KEY="$$LITELLM_MASTER_KEY" \
+	  --from-literal=OPENCODE_CONFIG_CONTENT='{"$$schema":"https://opencode.ai/config.json","model":"litellm/auto","providers":{"litellm":{"settings":{"baseURL":"https://litellm.localhost","apiKey":"{env:LITELLM_API_KEY}"}}}}' \
+	  --from-literal=OPENCODE_AUTH_CONTENT='{"litellm":{"type":"api","key":"'"$$LITELLM_MASTER_KEY"'"}}' \
+	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	echo "secrets applied"
 
 # Local mkcert CA and certificate for the service hostnames. Run `make trust` once for browsers.

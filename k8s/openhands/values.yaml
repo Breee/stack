@@ -1,0 +1,66 @@
+image:
+  tag: 1.57.0@sha256:6678e1ee5698726c3aa256339025af1d27fd4643730a8eed27e7735725767d3c
+serviceAccount:
+  automountServiceAccountToken: false
+persistence:
+  existingClaim: data
+  mounts:
+    - mountPath: /home/openhands/.openhands
+      subPath: openhands
+    - mountPath: /home/openhands/workspace
+      subPath: workspace
+    - mountPath: /home/openhands/.config/opencode
+      subPath: opencode-config
+    - mountPath: /home/openhands/.local/share/opencode
+      subPath: opencode-data
+    - mountPath: /home/openhands/.cache
+      subPath: cache
+config:
+  extraEnv:
+    - name: OH_ALLOW_CORS_ORIGINS_0
+      value: https://openhands.localhost
+    - name: OH_WEB_URL
+      value: https://openhands.localhost
+    - name: AUTOMATION_BASE_URL
+      value: https://openhands.localhost
+    - name: SSL_CERT_FILE
+      value: /etc/ssl/certs/ca-certificates.crt
+    - name: OPENCODE_CONFIG_CONTENT
+      valueFrom:
+        secretKeyRef: {name: openhands-secrets, key: OPENCODE_CONFIG_CONTENT}
+    - name: OPENCODE_AUTH_CONTENT
+      valueFrom:
+        secretKeyRef: {name: openhands-secrets, key: OPENCODE_AUTH_CONTENT}
+    - name: LITELLM_API_KEY
+      valueFrom:
+        secretKeyRef: {name: openhands-secrets, key: LITELLM_MASTER_KEY}
+secrets:
+  ohSecretKey:
+    existingSecret: openhands-secrets
+    key: OH_SECRET_KEY
+  sessionApiKey:
+    existingSecret: openhands-secrets
+    key: SESSION_API_KEY
+ingress:
+  enabled: true
+  className: traefik
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: traefik-oidc@kubernetescrd
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: OpenHands
+    gethomepage.dev/group: Agents
+    gethomepage.dev/icon: openhands.png
+    gethomepage.dev/description: OpenCode agent control center
+    gethomepage.dev/href: https://openhands.localhost/canvas
+  hosts:
+    - host: openhands.localhost
+      paths:
+        - path: /
+          pathType: Prefix
+resources:
+  requests:
+    cpu: 250m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 4Gi

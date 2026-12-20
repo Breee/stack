@@ -110,6 +110,7 @@ def main():
         "https://traefik.localhost/oidc/callback",
         "https://services.localhost/oidc/callback",
         "https://paperclip.localhost/oidc/callback",
+        "https://openhands.localhost/oidc/callback",
     ]
     ensure_client(
         "traefik", "Traefik", callbacks,

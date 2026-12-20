@@ -18,6 +18,7 @@
       "/^cluster/kind\\.yaml$/",
       "/^k8s/homepage/.+\\.yaml$/",
       "/^k8s/paperclip/.+\\.yaml$/",
+      "/^k8s/openhands/.+\\.yaml$/",
       "/^k8s/[^/]+/postgres/.+\\.yaml$/"
     ]
   },
