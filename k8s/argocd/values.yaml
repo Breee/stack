@@ -3,6 +3,8 @@ dex:
 configs:
   params:
     server.insecure: true
+    # OpenHands' initial chart checkout must finish before the RPC deadline.
+    controller.repo.server.timeout.seconds: "900"
   cm:
     url: https://argocd.localhost
     admin.enabled: false
@@ -18,6 +20,14 @@ configs:
     policy.default: ""
     policy.csv: |
       g, admins, role:admin
+repoServer:
+  env:
+    - name: ARGOCD_EXEC_TIMEOUT
+      value: 15m
+controller:
+  env:
+    - name: ARGOCD_EXEC_TIMEOUT
+      value: 15m
 server:
   ingress:
     enabled: true
