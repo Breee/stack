@@ -9,8 +9,8 @@ persistence:
       subPath: openhands
     - mountPath: /home/openhands/workspace
       subPath: workspace
-    - mountPath: /home/openhands/.config/opencode
-      subPath: opencode-config
+    - mountPath: /home/openhands/.config
+      subPath: config
     - mountPath: /home/openhands/.local/share/opencode
       subPath: opencode-data
     - mountPath: /home/openhands/.cache
