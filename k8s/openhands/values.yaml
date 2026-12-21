@@ -25,6 +25,8 @@ config:
       value: https://openhands.localhost
     - name: SSL_CERT_FILE
       value: /etc/ssl/certs/ca-certificates.crt
+    - name: XDG_CONFIG_HOME
+      value: /home/openhands/.openhands
     - name: OPENCODE_CONFIG_CONTENT
       valueFrom:
         secretKeyRef: {name: openhands-secrets, key: OPENCODE_CONFIG_CONTENT}
