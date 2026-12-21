@@ -34,6 +34,15 @@ config:
     - name: LITELLM_API_KEY
       valueFrom:
         secretKeyRef: {name: openhands-secrets, key: LITELLM_MASTER_KEY}
+    - name: LLM_MODEL
+      valueFrom:
+        secretKeyRef: {name: openhands-secrets, key: LLM_MODEL}
+    - name: LLM_BASE_URL
+      valueFrom:
+        secretKeyRef: {name: openhands-secrets, key: LLM_BASE_URL}
+    - name: LLM_API_KEY
+      valueFrom:
+        secretKeyRef: {name: openhands-secrets, key: LLM_API_KEY}
 secrets:
   ohSecretKey:
     existingSecret: openhands-secrets
