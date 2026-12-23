@@ -35,9 +35,11 @@
   ],
   "packageRules": [
     {
-      "description": "LiteLLM's OCI chart has no release timestamp",
-      "matchPackageNames": ["ghcr.io/berriai/litellm/chart/litellm"],
-      "minimumReleaseAge": "0 days"
+      "description": "LiteLLM always follows the latest release, including majors, after a 3-day wait (supply-chain delay)",
+      "matchPackageNames": ["ghcr.io/berriai/litellm/chart/litellm", "ghcr.io/berriai/litellm"],
+      "matchUpdateTypes": ["major", "minor", "patch", "digest", "pin"],
+      "minimumReleaseAge": "3 days",
+      "automerge": true
     },
     {
       "description": "Wait three days, then merge passing non-major updates",
