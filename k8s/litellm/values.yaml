@@ -141,6 +141,11 @@ gateway:
               return_raw_model_name: true
             complexity_router_default_model: economy
 
+        # --- Copilot models that need an explicit entry: the wildcard below does not
+        # pass litellm_credential_name for them (LiteLLM: "per_user_oauth requires litellm_credential_name") ---
+        - model_name: github_copilot/mai-code-2
+          litellm_params: {model: github_copilot/mai-code-2, litellm_credential_name: github-copilot}
+
         # --- Everything else Copilot offers, addressed as github_copilot/<model> ---
         - model_name: github_copilot/*
           litellm_params:
