@@ -1,0 +1,37 @@
+# External SPIRE server for zero's identity part (ADR 0073 identity.external).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: spire
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - ref: valuesRepo
+      repoURL: https://github.com/Breee/stack.git
+      targetRevision: HEAD
+    - repoURL: https://spiffe.github.io/helm-charts-hardened/
+      targetRevision: 0.31.2
+      chart: spire
+      helm:
+        releaseName: spire
+        valueFiles:
+          - $valuesRepo/k8s/spire/values.yaml
+  destination:
+    name: in-cluster
+    namespace: spire
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
