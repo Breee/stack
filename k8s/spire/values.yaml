@@ -25,7 +25,7 @@ spire-server:
       mode: externalPKI
       caBundle:
         existingConfigMap: spire-x509pop-ca
-      maxIntermediates: 0
+      maxIntermediates: 1
 # Agents only run when zero's identity part needs them on the cluster; zero runs its own agents.
 spire-agent:
   enabled: false
