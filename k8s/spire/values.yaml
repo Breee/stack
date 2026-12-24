@@ -1,0 +1,45 @@
+# Deployed by k8s/apps/spire.yaml. External SPIRE server for zero (identity.external).
+# Trust domain: stack.localhost (same *.localhost naming as the other services).
+# Agents attest with x509pop: their certificate must chain to the CA in the
+# spire-x509pop-ca ConfigMap, which is created outside git (see README bootstrap in the PR).
+global:
+  spire:
+    trustDomain: stack.localhost
+    clusterName: stack
+    recommendations:
+      enabled: false
+spire-server:
+  nameOverride: server
+  kind: statefulset
+  controllerManager:
+    enabled: false
+  externalControllerManagers:
+    enabled: false
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    externalK8sPSAT:
+      enabled: false
+    x509POP:
+      enabled: true
+      mode: externalPKI
+      caBundle:
+        existingConfigMap: spire-x509pop-ca
+      maxIntermediates: 0
+# Agents only run when zero's identity part needs them on the cluster; zero runs its own agents.
+spire-agent:
+  enabled: false
+spiffe-csi-driver:
+  enabled: false
+spiffe-oidc-discovery-provider:
+  enabled: false
+spire-identity-exchange:
+  enabled: false
+tornjak-frontend:
+  enabled: false
+spike-keeper:
+  enabled: false
+spike-nexus:
+  enabled: false
+spike-pilot:
+  enabled: false
