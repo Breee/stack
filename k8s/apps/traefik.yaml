@@ -10,7 +10,7 @@ spec:
       repoURL: https://github.com/Breee/stack.git
       targetRevision: HEAD
     - repoURL: https://traefik.github.io/charts
-      targetRevision: 43.2.0
+      targetRevision: 43.3.1
       chart: traefik
       helm:
         releaseName: traefik
