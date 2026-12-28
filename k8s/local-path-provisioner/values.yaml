@@ -9,10 +9,10 @@ storageClass:
   volumeBindingMode: WaitForFirstConsumer
 image:
   repository: docker.io/kindest/local-path-provisioner
-  tag: v20260820-69b56db7
+  tag: v20260820-69b56db7@sha256:fdb5360219dcca6acc7967326f9e04c89b038e2c1e924463b2a41cad2dc752ab
 helperImage:
   repository: docker.io/kindest/local-path-helper
-  tag: v20260131-7181c60a
+  tag: v20260131-7181c60a@sha256:ac7c7f08e86f7bef7d2ad6dee944ed89d3d2e7de0ebc00490d7ddf6c26628a06
 # The pinned kind provisioner does not serve the chart's health endpoint.
 health:
   enabled: false
