@@ -1,0 +1,26 @@
+# Warden API exposure. Chart Service "warden" (ns warden), port 8400 (name "api").
+# Traefik's default store serves localhost-tls, like the other services.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: warden
+  namespace: warden
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: Warden
+    gethomepage.dev/group: Dev
+    gethomepage.dev/description: Access broker evaluation
+    gethomepage.dev/href: https://warden.localhost/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: warden.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: warden
+                port:
+                  number: 8400

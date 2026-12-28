@@ -215,3 +215,14 @@ majors need review. Argo CD picks up merged changes automatically.
 
 In-cluster, CoreDNS resolves `*.localhost` to traefik, so the same URLs work
 inside and outside the cluster.
+
+## Warden (warden.localhost)
+
+Warden is exposed through Traefik by `k8s/warden/warden.yaml` (Ingress, `ingressClassName: traefik`, Service `warden` port 8400). TLS uses the Traefik default store (`localhost-tls`), so `make tls` is the only certificate step.
+
+Manual secret (not in git, chart requires it before the pod renders):
+
+```
+kubectl --context kind-stack -n warden create secret generic warden-seal \
+  --from-file=current_key=<path-to-seal-key-bytes>
+```
