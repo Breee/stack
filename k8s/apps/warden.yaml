@@ -13,7 +13,7 @@ spec:
       repoURL: https://github.com/Breee/stack.git
       targetRevision: HEAD
     - repoURL: https://github.com/Breee/warden.git
-      targetRevision: bc939c667e7be4c8d86c79895339627aac0013e2
+      targetRevision: 358b96d80637d9d1164d9bf2487c5392704a20af
       path: deploy/helm/warden
       helm:
         releaseName: warden
