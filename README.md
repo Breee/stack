@@ -227,4 +227,4 @@ kubectl --context kind-stack -n warden create secret generic warden-seal \
   --from-file=current_key=<path-to-seal-key-bytes>
 ```
 
-Health: `https://warden.localhost/v1/sys/health` returns 501 until the cluster is initialized (`sys/init`), and 503 while sealed.
+Health: `https://warden.localhost/v1/sys/health`. Expect 501 until the cluster is initialized: `bootstrap.hcl` is empty, so init is manual (see the PR).
