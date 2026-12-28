@@ -41,6 +41,7 @@ secrets:
 	    echo "TRAEFIK_CLIENT_SECRET='$$(openssl rand -hex 24)'"; \
 	    echo "TRAEFIK_SESSION_SECRET='$$(openssl rand -hex 16)'"; } > $(SECRETS); \
 	fi
+	@umask 077; grep -q '^GITLAB_POCKET_ID_CLIENT_SECRET=' $(SECRETS) || echo "GITLAB_POCKET_ID_CLIENT_SECRET='$$(openssl rand -hex 24)'" >> $(SECRETS)
 	@# Appended when missing, so older secrets files gain new entries. The LiteLLM master key
 	@# also encrypts stored credentials: never change it once the database holds data.
 	@umask 077; grep -q '^LITELLM_MASTER_KEY=' $(SECRETS) || echo "LITELLM_MASTER_KEY='sk-$$(openssl rand -hex 24)'" >> $(SECRETS); \
@@ -54,7 +55,7 @@ secrets:
 	grep -q '^OPENROUTER_API_KEY=' $(SECRETS) || { [ -n "$$OPENROUTER_API_KEY" ] || { echo "export OPENROUTER_API_KEY once for make secrets" >&2; exit 1; }; \
 	  echo "OPENROUTER_API_KEY='$$OPENROUTER_API_KEY'" >> $(SECRETS); }
 	@set -a; . $(SECRETS); set +a; \
-	for ns in argocd traefik litellm pocket-id paperclip openhands; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
+	for ns in argocd traefik litellm pocket-id paperclip openhands gitlab; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
 	$(KUBECTL) -n argocd create secret generic argocd-oidc --from-literal=clientSecret="$$ARGOCD_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n traefik create secret generic traefik-oidc --from-literal=clientSecret="$$TRAEFIK_CLIENT_SECRET" \
@@ -71,6 +72,8 @@ secrets:
 	  --from-literal=DB_CONNECTION_STRING="postgresql://pocket-id:$$POCKET_ID_DB_PASSWORD@pocket-id-postgres:5432/pocket-id?sslmode=disable" \
 	  --from-literal=POSTGRES_USER=pocket-id --from-literal=POSTGRES_PASSWORD="$$POCKET_ID_DB_PASSWORD" \
 	  --from-literal=STATIC_API_KEY="$$POCKET_ID_API_KEY" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	$(KUBECTL) -n gitlab create secret generic gitlab-pocket-id --from-literal=clientSecret="$$GITLAB_POCKET_ID_CLIENT_SECRET" \
+	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n paperclip create secret generic paperclip-secrets \
 	  --from-literal=BETTER_AUTH_SECRET="$$PAPERCLIP_AUTH_SECRET" \
 	  --from-literal=PAPERCLIP_TOOL_ACTION_SIGNING_SECRET="$$PAPERCLIP_SIGNING_SECRET" \
@@ -88,6 +91,7 @@ tls:
 	@$(KUBECTL) -n argocd create secret generic argocd-oidc-ca --from-file=oidcRootCA=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@$(KUBECTL) -n litellm create configmap local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@$(KUBECTL) -n paperclip create secret generic local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
+	@$(KUBECTL) -n gitlab create configmap local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@echo "local certificate installed; run 'make trust' once if your browser does not trust it"
 
 trust:

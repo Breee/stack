@@ -121,7 +121,11 @@ def main():
         os.environ["LITELLM_CLIENT_SECRET"], group_id,
         logout_callbacks=["https://litellm.localhost"], pkce=True,
     )
-    print(f"Pocket ID provisioned: admin {admin['username']}, group admins, clients argocd, traefik and litellm")
+    ensure_client(
+        "gitlab", "GitLab", ["https://gitlab.localhost/users/auth/openid_connect/callback"],
+        os.environ["GITLAB_POCKET_ID_CLIENT_SECRET"], group_id,
+    )
+    print(f"Pocket ID provisioned: admin {admin['username']}, group admins, clients argocd, traefik, litellm and gitlab")
 
 
 if __name__ == "__main__":
