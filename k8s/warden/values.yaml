@@ -1,0 +1,27 @@
+# Warden test deployment: single replica, PebbleDB on a PVC, static seal (dev only).
+# Needs two Secrets in the warden namespace, created out of band:
+#   warden-tls   kubernetes.io/tls (tls.crt, tls.key, ca.crt)
+#   warden-seal  raw seal key bytes under key current_key
+image:
+  tag: v0.23.0
+
+replicaCount: 1
+
+storage:
+  type: pebbledb
+  pebbledb:
+    size: 10Gi
+
+tls:
+  existingSecret: warden-tls
+
+seal:
+  type: static
+  static:
+    existingSecret: warden-seal
+    keyId: dev-1
+
+podDisruptionBudget:
+  enabled: false
+
+topologySpreadConstraints: []
