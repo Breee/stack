@@ -1,6 +1,7 @@
 # Warden test deployment: single replica, PebbleDB on a PVC, static seal (dev only).
-# Needs two Secrets in the warden namespace, created out of band:
-#   warden-tls   kubernetes.io/tls (tls.crt, tls.key, ca.crt)
+# Chart: fork at bc939c66 (k8s/apps/warden.yaml). Traefik terminates TLS, so Warden
+# serves plain HTTP on 8400 inside the cluster. No TLS Secret is needed.
+# Needs one Secret in the warden namespace, created out of band:
 #   warden-seal  raw seal key bytes under key current_key
 image:
   tag: v0.23.0
@@ -13,7 +14,10 @@ storage:
     size: 10Gi
 
 tls:
-  existingSecret: warden-tls
+  disable: true
+
+listener:
+  trustedProxies: ["10.244.0.0/16"]
 
 seal:
   type: static
