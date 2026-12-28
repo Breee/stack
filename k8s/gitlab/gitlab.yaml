@@ -1,0 +1,141 @@
+# Minimal GitLab (omnibus) for test runs. Single pod, no registry/pages/KAS/monitoring.
+# Reference settings: ~/repos/gitlab.com/corewire/images/mastery/operator/internal/resources/{gitlab.go,templates/gitlab/gitlab.rb.tmpl}
+# Initial root password: kubectl -n gitlab exec deploy/gitlab -- cat /etc/gitlab/initial_root_password
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gitlab-config
+  namespace: gitlab
+data:
+  gitlab.rb: |
+    external_url 'https://gitlab.localhost'
+    nginx['listen_port'] = 80
+    nginx['listen_https'] = false
+    nginx['real_ip_trusted_addresses'] = ['10.0.0.0/8']
+    nginx['real_ip_header'] = 'X-Forwarded-For'
+    nginx['real_ip_recursive'] = 'on'
+    gitlab_rails['gitlab_shell_ssh_port'] = 22
+    gitlab_rails['gitlab_signup_enabled'] = false
+    gitlab_rails['lfs_enabled'] = true
+    gitlab_rails['monitoring_whitelist'] = ['127.0.0.0/8', '::1/128']
+
+    # Puma: single process. 512 MB per worker caused 502s; 1536 MB is the floor.
+    puma['worker_processes'] = 0
+    puma['per_worker_max_memory_mb'] = 1536
+    sidekiq['concurrency'] = 10
+
+    # Trim everything the test instance does not need.
+    prometheus['enable'] = false
+    alertmanager['enable'] = false
+    sidekiq['metrics_enabled'] = false
+    gitlab_kas['enable'] = false
+    registry['enable'] = false
+    gitlab_pages['enable'] = false
+    gitlab_rails['usage_ping_enabled'] = false
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gitlab-data
+  namespace: gitlab
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 10Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitlab
+  namespace: gitlab
+spec:
+  selector:
+    app.kubernetes.io/name: gitlab
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitlab
+  namespace: gitlab
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gitlab
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gitlab
+      annotations:
+        gethomepage.dev/enabled: "true"
+    spec:
+      containers:
+        - name: gitlab
+          image: gitlab/gitlab-ce:19.7.0-ce.0
+          ports:
+            - name: http
+              containerPort: 80
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {cpu: "2", memory: 4Gi}
+          startupProbe:
+            exec:
+              command: [curl, --fail, --silent, --show-error, --max-time, "4", "http://127.0.0.1/-/readiness?all=1"]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 30
+          livenessProbe:
+            exec:
+              command: [curl, --fail, --silent, --show-error, --max-time, "4", "http://127.0.0.1/-/liveness"]
+            initialDelaySeconds: 120
+            periodSeconds: 10
+            failureThreshold: 10
+          readinessProbe:
+            exec:
+              command: [curl, --fail, --silent, --show-error, --max-time, "4", "http://127.0.0.1/-/readiness?all=1"]
+            initialDelaySeconds: 120
+            periodSeconds: 10
+            failureThreshold: 10
+          volumeMounts:
+            - {name: data, subPath: gitlab-config, mountPath: /etc/gitlab}
+            - {name: data, subPath: gitlab-data, mountPath: /var/opt/gitlab}
+            - {name: data, subPath: gitlab-logs, mountPath: /var/log/gitlab}
+            - {name: config, subPath: gitlab.rb, mountPath: /etc/gitlab/gitlab.rb}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: gitlab-data
+        - name: config
+          configMap:
+            name: gitlab-config
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gitlab
+  namespace: gitlab
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: GitLab
+    gethomepage.dev/group: Dev
+    gethomepage.dev/description: Test GitLab instance
+    gethomepage.dev/href: https://gitlab.localhost/
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: gitlab.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gitlab
+                port:
+                  number: 80
