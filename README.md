@@ -218,11 +218,13 @@ inside and outside the cluster.
 
 ## Warden (warden.localhost)
 
-Warden is exposed through Traefik by `k8s/warden/warden.yaml` (Ingress, `ingressClassName: traefik`, Service `warden` port 8400). TLS uses the Traefik default store (`localhost-tls`), so `make tls` is the only certificate step.
+Warden is exposed through Traefik by `k8s/warden/warden.yaml` (Ingress, `ingressClassName: traefik`, Service `warden` port 8400). Traefik terminates TLS (`localhost-tls`, from `make tls`); Warden itself serves plain HTTP inside the cluster (`tls.disable: true` in `k8s/warden/values.yaml`), using the fork chart pinned in `k8s/apps/warden.yaml`. PebbleDB, single replica, no Postgres.
 
-Manual secret (not in git, chart requires it before the pod renders):
+Manual secret (not in git, the chart mounts it before the pod starts):
 
 ```
 kubectl --context kind-stack -n warden create secret generic warden-seal \
   --from-file=current_key=<path-to-seal-key-bytes>
 ```
+
+Health: `https://warden.localhost/v1/sys/health` returns 501 until the cluster is initialized (`sys/init`), and 503 while sealed.
