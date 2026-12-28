@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: warden-postgres
+  namespace: warden
+spec:
+  selector:
+    app: warden-postgres
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: warden-postgres
+  namespace: warden
+spec:
+  serviceName: warden-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: warden-postgres
+  template:
+    metadata:
+      labels:
+        app: warden-postgres
+    spec:
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: data
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+          env:
+            - name: POSTGRES_DB
+              value: warden
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef: {name: warden-secrets, key: POSTGRES_USER}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: warden-secrets, key: POSTGRES_PASSWORD}
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_INITDB_ARGS
+              value: --data-checksums
+          args:
+            - -c
+            - max_connections=20
+            - -c
+            - shared_buffers=32MB
+            - -c
+            - effective_cache_size=64MB
+            - -c
+            - work_mem=2MB
+            - -c
+            - maintenance_work_mem=16MB
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: [sh, -c, 'pg_isready -U "$POSTGRES_USER" -d warden']
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
