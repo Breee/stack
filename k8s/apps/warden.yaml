@@ -1,4 +1,6 @@
 # Warden (identity-aware egress proxy) test deployment; PebbleDB, single replica, static seal.
+# Uses the fork chart that supports a plaintext listener (tls.disable), pinned to a commit:
+# Traefik terminates TLS in front of Warden (k8s/warden/warden.yaml).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -10,9 +12,9 @@ spec:
     - ref: valuesRepo
       repoURL: https://github.com/Breee/stack.git
       targetRevision: HEAD
-    - repoURL: ghcr.io/stephnangue/charts
-      targetRevision: 0.4.0
-      chart: warden
+    - repoURL: https://github.com/Breee/warden.git
+      targetRevision: bc939c667e7be4c8d86c79895339627aac0013e2
+      path: deploy/helm/warden
       helm:
         releaseName: warden
         valueFiles:
