@@ -77,7 +77,7 @@ spec:
     spec:
       containers:
         - name: gitlab
-          image: gitlab/gitlab-ce:19.0.1-ce.0
+          image: gitlab/gitlab-ce:19.7.0-ce.0
           ports:
             - name: http
               containerPort: 80
