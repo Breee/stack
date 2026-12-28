@@ -103,6 +103,15 @@ spec:
       annotations:
         gethomepage.dev/enabled: "true"
     spec:
+      initContainers:
+        # ConfigMap volumes are always read-only, and omnibus cannot chmod a read-only
+        # trusted cert file (EROFS). Copy the CA into the writable /etc/gitlab data volume.
+        - name: install-oidc-ca
+          image: gitlab/gitlab-ce:19.7.0-ce.0
+          command: [sh, -c, "mkdir -p /etc/gitlab/trusted-certs && cp /src/ca.pem /etc/gitlab/trusted-certs/local-oidc-ca.crt && chmod 644 /etc/gitlab/trusted-certs/local-oidc-ca.crt"]
+          volumeMounts:
+            - {name: data, subPath: gitlab-config, mountPath: /etc/gitlab}
+            - {name: local-oidc-ca, mountPath: /src, readOnly: true}
       containers:
         - name: gitlab
           image: gitlab/gitlab-ce:19.7.0-ce.0
@@ -136,7 +145,7 @@ spec:
             - {name: data, subPath: gitlab-logs, mountPath: /var/log/gitlab}
             - {name: config, subPath: gitlab.rb, mountPath: /etc/gitlab/gitlab.rb}
             - {name: pocket-id-secret, mountPath: /etc/gitlab-secrets/pocket-id, readOnly: true}
-            - {name: local-oidc-ca, subPath: ca.pem, mountPath: /etc/gitlab/trusted-certs/local-oidc-ca.crt, readOnly: true}
+            - {name: local-oidc-ca, mountPath: /etc/gitlab-secrets/oidc-ca, readOnly: true}
       volumes:
         - name: data
           persistentVolumeClaim:
