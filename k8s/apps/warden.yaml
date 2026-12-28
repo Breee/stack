@@ -1,0 +1,36 @@
+# Warden (identity-aware egress proxy) test deployment; PebbleDB, single replica, static seal.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: warden
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - ref: valuesRepo
+      repoURL: https://github.com/Breee/stack.git
+      targetRevision: HEAD
+    - repoURL: ghcr.io/stephnangue/charts
+      targetRevision: 0.4.0
+      chart: warden
+      helm:
+        releaseName: warden
+        valueFiles:
+          - $valuesRepo/k8s/warden/values.yaml
+  destination:
+    name: in-cluster
+    namespace: warden
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
