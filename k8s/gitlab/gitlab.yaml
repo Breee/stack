@@ -32,6 +32,34 @@ data:
     registry['enable'] = false
     gitlab_pages['enable'] = false
     gitlab_rails['usage_ping_enabled'] = false
+
+    # Sign in with Pocket ID (OpenID Connect). Client "gitlab" is provisioned by
+    # scripts/configure-pocket-id.py; its secret is the Secret gitlab-pocket-id
+    # (key clientSecret, from make secrets), mounted below. The mkcert CA is
+    # trusted through /etc/gitlab/trusted-certs (configmap local-oidc-ca).
+    gitlab_rails['omniauth_enabled'] = true
+    gitlab_rails['omniauth_allow_single_sign_on'] = ['openid_connect']
+    gitlab_rails['omniauth_block_auto_created_users'] = false
+    gitlab_rails['omniauth_providers'] = [
+      {
+        name: 'openid_connect',
+        label: 'Pocket ID',
+        args: {
+          name: 'openid_connect',
+          scope: ['openid', 'profile', 'email'],
+          response_type: 'code',
+          issuer: 'https://id.localhost',
+          discovery: true,
+          pkce: true,
+          uid_field: 'sub',
+          client_options: {
+            identifier: 'gitlab',
+            secret: File.read('/etc/gitlab-secrets/pocket-id/clientSecret').strip,
+            redirect_uri: 'https://gitlab.localhost/users/auth/openid_connect/callback'
+          }
+        }
+      }
+    ]
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -107,6 +135,8 @@ spec:
             - {name: data, subPath: gitlab-data, mountPath: /var/opt/gitlab}
             - {name: data, subPath: gitlab-logs, mountPath: /var/log/gitlab}
             - {name: config, subPath: gitlab.rb, mountPath: /etc/gitlab/gitlab.rb}
+            - {name: pocket-id-secret, mountPath: /etc/gitlab-secrets/pocket-id, readOnly: true}
+            - {name: local-oidc-ca, subPath: ca.pem, mountPath: /etc/gitlab/trusted-certs/local-oidc-ca.crt, readOnly: true}
       volumes:
         - name: data
           persistentVolumeClaim:
@@ -114,6 +144,12 @@ spec:
         - name: config
           configMap:
             name: gitlab-config
+        - name: pocket-id-secret
+          secret:
+            secretName: gitlab-pocket-id
+        - name: local-oidc-ca
+          configMap:
+            name: local-oidc-ca
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

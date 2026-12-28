@@ -29,3 +29,34 @@ podDisruptionBudget:
   enabled: false
 
 topologySpreadConstraints: []
+
+# Operators sign in with Pocket ID (client "warden", provisioned by
+# scripts/configure-pocket-id.py with PKCE). Pocket ID's "admins" group is the
+# only group allowed to use that client, and its members get warden-admin.
+# Secrets: warden-oidc (key client_secret, make secrets). CA: local-oidc-ca
+# (key ca.pem, make tls). Both are mounted by the chart under /bootstrap/<name>/.
+bootstrap:
+  hcl: |
+    auth "oidc" "operators" {
+      config = {
+        oidc_discovery_url    = "https://id.localhost"
+        oidc_discovery_ca_pem = "file:///bootstrap/oidc-ca/ca.pem"
+        client_id             = "warden"
+        client_auth           = "client_secret"
+        client_secret         = "file:///bootstrap/oidc/client_secret"
+        allowed_redirect_uris = ["http://localhost/oidc/callback"]
+        scopes                = ["openid", "profile", "email", "groups"]
+        facts                 = { groups = "idp_groups" }
+      }
+    }
+
+    group "pocket-id-admins" {
+      description = "Members of the Pocket ID admins group"
+      roles       = ["warden-admin"]
+      rules       = [{ mount = ["auth/operators/"], idp_groups = ["admins"] }]
+    }
+  files:
+    - name: oidc
+      secret: warden-oidc
+    - name: oidc-ca
+      configMap: local-oidc-ca
