@@ -1,0 +1,17 @@
+# SPIRE server for zero's identity part (k8s/apps/spire.yaml). TLS passthrough:
+# SPIRE terminates its own mTLS/TLS, so Traefik only routes on SNI and does not
+# hold a certificate for spire.localhost (not in TLS_HOSTS / mkcert).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: spire-server
+  namespace: spire
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: HostSNI(`spire.localhost`)
+      services:
+        - name: spire-server
+          port: 443
+  tls:
+    passthrough: true
