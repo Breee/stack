@@ -141,6 +141,10 @@ gateway:
               return_raw_model_name: true
             complexity_router_default_model: economy
 
+        # --- Local CPU model via in-cluster Ollama (k8s/ollama); pull with: kubectl exec -n ollama deploy/ollama -- ollama pull llama3.2:3b ---
+        - model_name: ollama/llama3.2:3b
+          litellm_params: {model: ollama/llama3.2:3b, api_base: "http://ollama.ollama.svc.cluster.local:11434"}
+
         # --- Copilot models that need an explicit entry: the wildcard below does not
         # pass litellm_credential_name for them (LiteLLM: "per_user_oauth requires litellm_credential_name") ---
         - model_name: github_copilot/mai-code-2
