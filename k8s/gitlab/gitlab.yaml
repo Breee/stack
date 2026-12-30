@@ -90,7 +90,10 @@ metadata:
   name: gitlab
   namespace: gitlab
 spec:
-  replicas: 1
+  # Scaled to zero to save resources; PVC, secrets and config are kept.
+  # Start again with: kubectl --context kind-stack -n gitlab scale deploy/gitlab --replicas=1
+  # (or set replicas back to 1 here and push, so Argo CD keeps it running).
+  replicas: 0
   strategy:
     type: Recreate
   selector:

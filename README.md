@@ -130,6 +130,21 @@ LiteLLM credentials and defaults to `litellm/auto`. Conversations, workspaces,
 OpenCode configuration and credentials persist on the host-backed `openhands`
 volume. Agents run in this single pod; it has no Kubernetes API token or RBAC.
 
+### GitLab (scaled to zero)
+
+The GitLab test instance (`gitlab.localhost`) is scaled to zero replicas in
+`k8s/gitlab/gitlab.yaml` to save memory and CPU. Its PVC, secrets and config are
+kept. No runners or other apps depend on it. To start it again, either:
+
+```bash
+# Temporary (Argo CD self-heal reverts this on the next sync):
+kubectl --context kind-stack -n gitlab scale deploy/gitlab --replicas=1
+# Persistent: set `replicas: 1` in k8s/gitlab/gitlab.yaml, commit and push.
+```
+
+Stop it with `kubectl --context kind-stack -n gitlab scale deploy/gitlab --replicas=0`
+only after setting replicas to 0 in git, or Argo CD will restart it.
+
 ### Moving to a new machine
 
 Copy `~/.config/stack/secrets.env` over before `make setup` to keep the same
