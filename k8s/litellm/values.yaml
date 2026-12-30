@@ -175,6 +175,11 @@ gateway:
 
       litellm_settings:
         telemetry: false
+        # New SSO users: internal_user (may create/view/delete own keys, see access_control docs),
+        # limited to the tier aliases, auto router and the local Ollama model. Existing users keep their stored role.
+        default_internal_user_params:
+          user_role: internal_user
+          models: ["economy", "balanced", "strong", "expert", "auto", "ollama/llama3.2:3b"]
         # Langfuse tracing disabled to save RAM; re-enable with success/failure_callback: ["langfuse"].
         drop_params: true
         # No response cache: LiteLLM bypasses it for per-user Copilot OAuth (cache keys ignore caller
