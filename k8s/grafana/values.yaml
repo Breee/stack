@@ -62,6 +62,11 @@ grafana.ini:
     role_attribute_strict: false
     tls_client_ca: /etc/ssl/certs/local-oidc-ca.pem
 
+# The volume is already owned by uid/gid 472 (checked on the node), and the
+# init-chown-data container fails under drop: ALL (Permission denied on pdf/csv/png).
+initChownData:
+  enabled: false
+
 ingress:
   enabled: true
   ingressClassName: traefik
