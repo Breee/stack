@@ -94,10 +94,13 @@ instance: no datasource is wired in yet. The browser UI signs in through
 (`GRAFANA_CLIENT_SECRET`, `make secrets`); only the `admins` group gets the
 `Admin` role, everyone else gets `Viewer` (`role_attribute_path`). `[auth.jwt]`
 additionally trusts Pocket ID's JWKS for API/MCP clients that present a Pocket
-ID ID token in `X-JWT-Assertion`, pinning both the issuer and the audience
-(`expect_claims`) to the public PKCE client `grafana-cli`
-(`http://localhost/callback`, port-agnostic per Pocket ID's loopback match, no
-client secret) that native tools such as `gcx login --web` use. Both clients
+ID ID token in the `Authorization: Bearer <token>` header, pinning both the
+issuer and the audience (`expect_claims`) to the public PKCE client
+`grafana-cli` (`http://localhost/callback`, port-agnostic per Pocket ID's
+loopback match, no client secret) that native tools such as `gcx login --web`
+use and send the ID token this way. (mcp-grafana instead uses
+`--require-user-credentials` with a separate `X-JWT-Assertion` header, which
+is not what this instance is configured for.) Both clients
 are provisioned by `scripts/configure-pocket-id.py`; `grafana-cli` is not
 group-restricted, so any Pocket ID account can obtain a token for it, but the
 role mapping still applies.
