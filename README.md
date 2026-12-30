@@ -9,6 +9,7 @@ cluster where [Argo CD](https://argo-cd.readthedocs.io) deploys everything from 
 | traefik | `https://traefik.localhost` | Ingress on 127.0.0.1:80/443, with the [traefik-oidc-auth](https://github.com/sevensolutions/traefik-oidc-auth) plugin |
 | Argo CD | `https://argocd.localhost` | GitOps; syncs `k8s/apps` (app of apps) |
 | Pocket ID | `https://id.localhost` | YubiKey/passkey-only OIDC provider; enrollment before SSO cutover |
+| Grafana | `https://grafana.localhost` | Pocket ID SSO test instance (generic_oauth UI login, `[auth.jwt]` for API/MCP clients); no datasource wired in |
 | LiteLLM | `https://litellm.localhost` | LLM gateway with Pocket ID UI SSO; `/v1` remains API-key protected |
 | Paperclip | `https://paperclip.localhost` | Agent orchestration; OpenCode routes through LiteLLM |
 | OpenHands | `https://openhands.localhost/canvas` | OpenCode control center and automations through LiteLLM |
@@ -84,6 +85,22 @@ restricts authenticators to security keys, and uses its own PostgreSQL database.
 Rerun `make pocket-id-config` after adding a new protected hostname so Traefik's
 callback list stays current. The local CA is valid only on this machine; moving
 to a real domain later can replace mkcert with publicly trusted certificates.
+
+### Grafana
+
+Grafana (`k8s/apps/grafana.yaml`, chart `10.5.15`) is a Pocket ID SSO test
+instance: no datasource is wired in yet. The browser UI signs in through
+`generic_oauth` against the confidential `grafana` client
+(`GRAFANA_CLIENT_SECRET`, `make secrets`); only the `admins` group gets the
+`Admin` role, everyone else gets `Viewer` (`role_attribute_path`). `[auth.jwt]`
+additionally trusts Pocket ID's JWKS for API/MCP clients that present a Pocket
+ID ID token in `X-JWT-Assertion`, pinning both the issuer and the audience
+(`expect_claims`) to the public PKCE client `grafana-cli`
+(`http://localhost/callback`, port-agnostic per Pocket ID's loopback match, no
+client secret) that native tools such as `gcx login --web` use. Both clients
+are provisioned by `scripts/configure-pocket-id.py`; `grafana-cli` is not
+group-restricted, so any Pocket ID account can obtain a token for it, but the
+role mapping still applies.
 
 ### Paperclip
 

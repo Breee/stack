@@ -1,0 +1,88 @@
+# Grafana test instance. Sign-in: Pocket ID SSO (generic_oauth, confidential + PKCE
+# client "grafana", scripts/configure-pocket-id.py) for the browser UI, and
+# [auth.jwt] trusting Pocket ID's JWKS for API/MCP clients presenting an ID token
+# (e.g. gcx login --web against the public PKCE client "grafana-cli", or
+# mcp-grafana with --require-user-credentials and X-JWT-Assertion).
+# No datasource is wired in yet; this instance is for SSO/API verification.
+adminUser: admin
+admin:
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
+
+envValueFrom:
+  GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+    secretKeyRef:
+      name: grafana-oidc
+      key: clientSecret
+
+extraSecretMounts:
+  - name: local-oidc-ca
+    secretName: local-oidc-ca
+    mountPath: /etc/ssl/certs/local-oidc-ca.pem
+    subPath: ca.pem
+    readOnly: true
+
+grafana.ini:
+  server:
+    domain: grafana.localhost
+    root_url: "https://grafana.localhost/"
+  users:
+    auto_assign_org_role: Viewer
+    viewers_can_edit: false
+  auth:
+    disable_login_form: false
+    oauth_auto_login: false
+  auth.generic_oauth:
+    enabled: true
+    name: Pocket ID
+    client_id: grafana
+    scopes: "openid profile email groups"
+    auth_url: https://id.localhost/authorize
+    token_url: https://id.localhost/api/oidc/token
+    api_url: https://id.localhost/api/oidc/userinfo
+    use_pkce: true
+    allow_sign_up: true
+    # Read-only by default: only the Pocket ID "admins" group gets Admin.
+    role_attribute_path: "contains(groups, 'admins') && 'Admin' || 'Viewer'"
+    role_attribute_strict: false
+    tls_client_ca: /etc/ssl/certs/local-oidc-ca.pem
+  auth.jwt:
+    enabled: true
+    header_name: X-JWT-Assertion
+    jwk_set_url: https://id.localhost/.well-known/jwks.json
+    username_claim: sub
+    email_claim: email
+    # Pin issuer and the public PKCE client ("grafana-cli") as the only accepted audience.
+    expect_claims: '{"iss": "https://id.localhost", "aud": "grafana-cli"}'
+    auto_sign_up: true
+    role_attribute_path: "contains(groups, 'admins') && 'Admin' || 'Viewer'"
+    role_attribute_strict: false
+    tls_client_ca: /etc/ssl/certs/local-oidc-ca.pem
+
+ingress:
+  enabled: true
+  ingressClassName: traefik
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: Grafana
+    gethomepage.dev/group: Infrastructure
+    gethomepage.dev/icon: grafana.png
+    gethomepage.dev/description: Dashboards and observability (SSO test instance)
+  hosts:
+    - grafana.localhost
+  tls:
+    - secretName: localhost-tls
+      hosts:
+        - grafana.localhost
+
+persistence:
+  enabled: true
+  size: 1Gi
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 384Mi

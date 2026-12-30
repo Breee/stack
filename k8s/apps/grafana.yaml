@@ -1,0 +1,37 @@
+# Grafana test instance: Pocket ID SSO (generic_oauth for the browser UI, auth.jwt
+# for API/MCP clients presenting a Pocket ID ID token). No datasource is wired in yet.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grafana
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - ref: valuesRepo
+      repoURL: https://github.com/Breee/stack.git
+      targetRevision: HEAD
+    - repoURL: oci://ghcr.io/grafana/helm-charts/grafana
+      targetRevision: 10.5.15
+      chart: grafana
+      helm:
+        releaseName: grafana
+        valueFiles:
+          - $valuesRepo/k8s/grafana/values.yaml
+  destination:
+    name: in-cluster
+    namespace: grafana
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
