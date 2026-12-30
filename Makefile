@@ -8,7 +8,7 @@ CAROOT ?= $(HOME)/.local/share/mkcert
 TLS_DIR := $(HOME)/.config/stack/tls
 TLS_CERT := $(TLS_DIR)/localhost.pem
 TLS_KEY := $(TLS_DIR)/localhost-key.pem
-TLS_HOSTS := services.localhost traefik.localhost argocd.localhost id.localhost litellm.localhost kellerkind.localhost paperclip.localhost openhands.localhost gitlab.localhost warden.localhost grafana.localhost
+TLS_HOSTS := services.localhost traefik.localhost argocd.localhost id.localhost litellm.localhost kellerkind.localhost gitlab.localhost warden.localhost grafana.localhost
 MKCERT := $(shell command -v mkcert 2>/dev/null || echo $(HOME)/.local/bin/mkcert)
 
 .PHONY: setup secrets tls trust pocket-id-config recreate destroy
@@ -51,14 +51,12 @@ secrets:
 	grep -q '^POCKET_ID_ENCRYPTION_KEY=' $(SECRETS) || echo "POCKET_ID_ENCRYPTION_KEY='$$(openssl rand -base64 32)'" >> $(SECRETS); \
 	grep -q '^POCKET_ID_DB_PASSWORD=' $(SECRETS) || echo "POCKET_ID_DB_PASSWORD='$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^POCKET_ID_API_KEY=' $(SECRETS) || echo "POCKET_ID_API_KEY='$$(openssl rand -hex 24)'" >> $(SECRETS); \
-	grep -q '^PAPERCLIP_AUTH_SECRET=' $(SECRETS) || echo "PAPERCLIP_AUTH_SECRET='$$(openssl rand -hex 32)'" >> $(SECRETS); \
-	grep -q '^PAPERCLIP_SIGNING_SECRET=' $(SECRETS) || echo "PAPERCLIP_SIGNING_SECRET='$$(openssl rand -hex 32)'" >> $(SECRETS); \
 	grep -q '^GRAFANA_CLIENT_SECRET=' $(SECRETS) || echo "GRAFANA_CLIENT_SECRET='$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^GRAFANA_ADMIN_PASSWORD=' $(SECRETS) || echo "GRAFANA_ADMIN_PASSWORD='$$(openssl rand -hex 16)'" >> $(SECRETS); \
 	grep -q '^OPENROUTER_API_KEY=' $(SECRETS) || { [ -n "$$OPENROUTER_API_KEY" ] || { echo "export OPENROUTER_API_KEY once for make secrets" >&2; exit 1; }; \
 	  echo "OPENROUTER_API_KEY='$$OPENROUTER_API_KEY'" >> $(SECRETS); }
 	@set -a; . $(SECRETS); set +a; \
-	for ns in argocd traefik litellm pocket-id paperclip openhands gitlab warden grafana; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
+	for ns in argocd traefik litellm pocket-id gitlab warden grafana; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
 	$(KUBECTL) -n argocd create secret generic argocd-oidc --from-literal=clientSecret="$$ARGOCD_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n traefik create secret generic traefik-oidc --from-literal=clientSecret="$$TRAEFIK_CLIENT_SECRET" \
@@ -79,11 +77,6 @@ secrets:
 	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n gitlab create secret generic gitlab-pocket-id --from-literal=clientSecret="$$GITLAB_POCKET_ID_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
-	$(KUBECTL) -n paperclip create secret generic paperclip-secrets \
-	  --from-literal=BETTER_AUTH_SECRET="$$PAPERCLIP_AUTH_SECRET" \
-	  --from-literal=PAPERCLIP_TOOL_ACTION_SIGNING_SECRET="$$PAPERCLIP_SIGNING_SECRET" \
-	  --from-literal=PAPERCLIP_OPENCODE_PROVIDERS="{\"litellm\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"LiteLLM\",\"options\":{\"baseURL\":\"https://litellm.localhost/v1\",\"apiKey\":\"{env:LITELLM_MASTER_KEY}\"},\"models\":{\"economy\":{},\"balanced\":{},\"strong\":{},\"expert\":{},\"auto\":{}}}}" \
-	  --from-literal=LITELLM_MASTER_KEY="$$LITELLM_MASTER_KEY" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n grafana create secret generic grafana-oidc --from-literal=clientSecret="$$GRAFANA_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n grafana create secret generic grafana-admin --from-literal=admin-user=admin \
@@ -99,7 +92,6 @@ tls:
 	@$(KUBECTL) -n traefik create secret generic local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@$(KUBECTL) -n argocd create secret generic argocd-oidc-ca --from-file=oidcRootCA=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@$(KUBECTL) -n litellm create configmap local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
-	@$(KUBECTL) -n paperclip create secret generic local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@$(KUBECTL) -n warden create configmap local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@$(KUBECTL) -n gitlab create configmap local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
 	@$(KUBECTL) -n grafana create secret generic local-oidc-ca --from-file=ca.pem=$(CAROOT)/rootCA.pem --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
