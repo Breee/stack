@@ -1,8 +1,10 @@
 # Grafana test instance. Sign-in: Pocket ID SSO (generic_oauth, confidential + PKCE
 # client "grafana", scripts/configure-pocket-id.py) for the browser UI, and
 # [auth.jwt] trusting Pocket ID's JWKS for API/MCP clients presenting an ID token
-# (e.g. gcx login --web against the public PKCE client "grafana-cli", or
-# mcp-grafana with --require-user-credentials and X-JWT-Assertion).
+# (e.g. gcx login --web against the public PKCE client "grafana-cli", which
+# sends the ID token as "Authorization: Bearer <token>"; mcp-grafana instead
+# uses --require-user-credentials with the X-JWT-Assertion header, which is a
+# separate header name not used here).
 # No datasource is wired in yet; this instance is for SSO/API verification.
 adminUser: admin
 admin:
@@ -49,7 +51,7 @@ grafana.ini:
     tls_client_ca: /etc/ssl/certs/local-oidc-ca.pem
   auth.jwt:
     enabled: true
-    header_name: X-JWT-Assertion
+    header_name: Authorization
     jwk_set_url: https://id.localhost/.well-known/jwks.json
     username_claim: sub
     email_claim: email
