@@ -182,6 +182,29 @@ Size a VM before creation:
 VM_CPUS=4 VM_MEMORY=8Gi VM_DISK=40Gi scripts/vm create bigvm
 ```
 
+A VM with the default root disk runs out of space with a LiteLLM container
+stack: Postgres alone takes about 435 MB and the LiteLLM image is larger. Use
+`VM_DISK=20Gi` or more for such a test.
+
+## Node `/dev/null` mode (observed, repair)
+
+On `kind-stack` (2026-12-31) the node's `/dev/null` was `0644` while every other
+standard device was `0666`; its origin was not identified. With `0644`, a
+non-root process that drops `CAP_DAC_OVERRIDE` across `exec` cannot open it
+`O_RDWR`, so KubeVirt's virt-handler probe failed (`Failed to start QEMU binary
+/usr/libexec/qemu-kvm for probing`) and the pod stayed in `Init:CrashLoopBackOff`.
+After `chmod 666` on the node and a pod restart, KubeVirt became Available. Check
+and repair on the node:
+
+```bash
+docker exec stack-control-plane stat -c '%a %n' /dev/null     # expect 666
+docker exec stack-control-plane chmod 666 /dev/null
+kubectl --context kind-stack -n kubevirt delete pod -l kubevirt.io=virt-handler
+```
+
+This is a node-level repair, not a cluster config change. The cause of the
+`0644` is not known.
+
 The default cluster context is `kind-stack`; set `KUBECTL_CONTEXT` to use another
 KubeVirt-enabled cluster. The Ubuntu container-disk image is pinned by digest in
 `scripts/vm`. KubeVirt itself is pinned in `k8s/kubevirt/` and deployed by Argo CD.
