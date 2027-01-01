@@ -169,6 +169,16 @@ gateway:
         deployment_affinity_ttl_seconds: 3600
         num_retries: 0                # a retry re-bills the whole prompt
 
+      # Read-only Grafana MCP backend (stack k8s/grafana-mcp). The caller token is an env
+      # reference, resolved by LiteLLM's config loader from the out-of-band litellm-env Secret.
+      mcp_servers:
+        grafana:
+          url: http://mcp-grafana.grafana.svc.cluster.local:8000/mcp
+          transport: http
+          auth_type: bearer_token
+          auth_value: os.environ/MCP_GRAFANA_TOKEN
+          description: Grafana (read-only MCP)
+
       general_settings:
         master_key: os.environ/LITELLM_MASTER_KEY
         disable_env_credential_login: true
