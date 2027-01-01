@@ -1,0 +1,9 @@
+# Local state and plans may contain sensitive values: never commit.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform.tfstate.lock.info
+crash.log*
+example-key.txt
+*.key
