@@ -57,6 +57,7 @@ secrets:
 	grep -q '^OPENROUTER_API_KEY=' $(SECRETS) || { [ -n "$$OPENROUTER_API_KEY" ] || { echo "export OPENROUTER_API_KEY once for make secrets" >&2; exit 1; }; \
 	  echo "OPENROUTER_API_KEY='$$OPENROUTER_API_KEY'" >> $(SECRETS); }
 	@set -a; . $(SECRETS); set +a; \
+	[ -n "$$MCP_GRAFANA_SERVER_TOKEN" ] || { echo 'MCP_GRAFANA_SERVER_TOKEN is empty in $(SECRETS)' >&2; exit 1; }; \
 	for ns in argocd traefik litellm pocket-id gitlab warden grafana; do $(KUBECTL) create ns $$ns 2>/dev/null || true; done; \
 	$(KUBECTL) -n argocd create secret generic argocd-oidc --from-literal=clientSecret="$$ARGOCD_CLIENT_SECRET" \
 	  --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null; \
