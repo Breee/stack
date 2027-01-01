@@ -178,6 +178,7 @@ gateway:
           auth_type: bearer_token
           auth_value: os.environ/MCP_GRAFANA_TOKEN
           description: Grafana (read-only MCP)
+          allowed_tools: [search_dashboards, list_datasources, query_prometheus]
 
       general_settings:
         master_key: os.environ/LITELLM_MASTER_KEY
