@@ -186,6 +186,9 @@ gateway:
           auth_value: os.environ/GITLAB_MCP_TOKEN
           description: GitLab (read-only MCP, external Reporter, read_api+mcp PAT)
           allowed_tools: [get_work_item, get_merge_request, list_merge_requests]
+          # Server-side read-only: GitLab 19.7 hides and refuses write tools when this header is set.
+          static_headers:
+            X-Gitlab-Mcp-Server-Read-Only: "true"
 
       general_settings:
         master_key: os.environ/LITELLM_MASTER_KEY
