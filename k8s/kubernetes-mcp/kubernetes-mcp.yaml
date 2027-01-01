@@ -1,5 +1,6 @@
 # containers/kubernetes-mcp-server, read-only, view-only RBAC, reachable only from LiteLLM.
-# Image tag is unverified on this cluster (not pulled yet).
+# Image ghcr.io/containers/kubernetes-mcp-server:v0.2.0 verified in registry (linux/amd64, User 65532).
+# Not run on this cluster yet.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -40,6 +41,8 @@ spec:
       serviceAccountName: kubernetes-mcp
       securityContext:
         runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: kubernetes-mcp
@@ -55,7 +58,11 @@ spec:
             - name: config
               mountPath: /etc/kmcp
               readOnly: true
+            - name: tmp
+              mountPath: /tmp   # writable cache dir for read-only root (per upstream docs)
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: config
           configMap: { name: kubernetes-mcp-config }
 ---
@@ -92,6 +99,16 @@ spec:
 ---
 # View-only RBAC, namespace-scoped only (built-in "view" role excludes Secrets).
 # Bound in mcp-demo and monitoring; no cluster-wide binding.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp-demo
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
