@@ -22,6 +22,8 @@ spec:
             - --disable-write
             - --disable-api
             - --enabled-tools=search,datasource,prometheus
+            # In-cluster Host header must be allowed (default is loopback only).
+            - --allowed-hosts=mcp-grafana.grafana.svc.cluster.local:8000,mcp-grafana.grafana.svc:8000,mcp-grafana:8000
           env:
             - name: GRAFANA_URL
               value: http://grafana.grafana.svc.cluster.local
