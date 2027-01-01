@@ -172,6 +172,11 @@ gateway:
       general_settings:
         master_key: os.environ/LITELLM_MASTER_KEY
         disable_env_credential_login: true
+        # MCP: a virtual key reaches only the MCP servers it grants explicitly (no inheritance from its team).
+        require_key_mcp_access_defined: true
+        # Built-in `artifacts` server is allow_all_keys (hardcoded in LiteLLM v1.115.0, not a DB row).
+        # This drops allow_all servers from any key that has an explicit MCP scope.
+        mcp_allow_all_keys_respects_mcp_scope: true
 
       litellm_settings:
         telemetry: false
