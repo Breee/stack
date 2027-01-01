@@ -1,0 +1,56 @@
+# mcp-grafana 2.10.0, streamable-http, read-only: --disable-write --disable-api.
+# Identity: Grafana Viewer service account token (out-of-band Secret mcp-grafana-secrets,
+# created by `make secrets`; never in git). Caller auth: MCP_GRAFANA_SERVER_TOKEN.
+# Image: docker.io/grafana/mcp-grafana:2.10.0 (amd64 digest pinned; runs as named user mcp-grafana).
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: mcp-grafana, namespace: grafana }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: mcp-grafana } }
+  template:
+    metadata: { labels: { app: mcp-grafana } }
+    spec:
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      automountServiceAccountToken: false
+      containers:
+        - name: mcp-grafana
+          image: docker.io/grafana/mcp-grafana:2.10.0@sha256:269f121b53ce317a06a3aee301c49f2c7ec997e754458fc737ce0422a73dce06
+          args:
+            - --transport=streamable-http
+            - --address=0.0.0.0:8000
+            - --disable-write
+            - --disable-api
+            - --enabled-tools=search,datasource,prometheus
+          env:
+            - name: GRAFANA_URL
+              value: http://grafana.grafana.svc.cluster.local
+            - name: GRAFANA_SERVICE_ACCOUNT_TOKEN
+              valueFrom: { secretKeyRef: { name: mcp-grafana-secrets, key: GRAFANA_SERVICE_ACCOUNT_TOKEN } }
+            - name: MCP_GRAFANA_SERVER_TOKEN
+              valueFrom: { secretKeyRef: { name: mcp-grafana-secrets, key: MCP_GRAFANA_SERVER_TOKEN } }
+          ports: [{ containerPort: 8000 }]
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 192Mi }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: mcp-grafana, namespace: grafana }
+spec:
+  selector: { app: mcp-grafana }
+  ports: [{ port: 8000, targetPort: 8000 }]
+---
+# Only LiteLLM may reach mcp-grafana.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: mcp-grafana-from-litellm, namespace: grafana }
+spec:
+  podSelector: { matchLabels: { app: mcp-grafana } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: litellm } }
+          podSelector: { matchLabels: { app.kubernetes.io/instance: litellm } }
+      ports: [{ port: 8000 }]
