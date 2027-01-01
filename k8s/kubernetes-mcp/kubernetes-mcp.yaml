@@ -1,0 +1,145 @@
+# containers/kubernetes-mcp-server, read-only, view-only RBAC, reachable only from LiteLLM.
+# Image ghcr.io/containers/kubernetes-mcp-server:v0.2.0 verified in registry (linux/amd64, User 65532).
+# Not run on this cluster yet.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubernetes-mcp
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubernetes-mcp
+  namespace: kubernetes-mcp
+automountServiceAccountToken: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubernetes-mcp-config
+  namespace: kubernetes-mcp
+data:
+  config.toml: |
+    port = "8080"
+    read_only = true
+    toolsets = ["core"]
+    denied_resources = [{ group = "", version = "v1", kind = "Secret" }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubernetes-mcp
+  namespace: kubernetes-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: kubernetes-mcp }
+  template:
+    metadata:
+      labels: { app: kubernetes-mcp }
+    spec:
+      serviceAccountName: kubernetes-mcp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: kubernetes-mcp
+          image: ghcr.io/containers/kubernetes-mcp-server:v0.2.0
+          args: ["--config", "/etc/kmcp/config.toml"]
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - name: config
+              mountPath: /etc/kmcp
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp   # writable cache dir for read-only root (per upstream docs)
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          configMap: { name: kubernetes-mcp-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubernetes-mcp
+  namespace: kubernetes-mcp
+spec:
+  type: ClusterIP
+  selector: { app: kubernetes-mcp }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+# Only LiteLLM may reach the MCP port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubernetes-mcp-from-litellm
+  namespace: kubernetes-mcp
+spec:
+  podSelector:
+    matchLabels: { app: kubernetes-mcp }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: litellm }
+          podSelector:
+            matchLabels: { app.kubernetes.io/instance: litellm }
+      ports:
+        - port: 8080
+---
+# View-only RBAC, namespace-scoped only (built-in "view" role excludes Secrets).
+# Bound in mcp-demo and monitoring; no cluster-wide binding.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp-demo
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubernetes-mcp-view
+  namespace: mcp-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: kubernetes-mcp
+    namespace: kubernetes-mcp
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubernetes-mcp-view
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: kubernetes-mcp
+    namespace: kubernetes-mcp

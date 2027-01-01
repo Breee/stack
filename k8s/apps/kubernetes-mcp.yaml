@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kubernetes-mcp
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Breee/stack.git
+    targetRevision: HEAD
+    path: k8s/kubernetes-mcp
+  destination:
+    name: in-cluster
+    namespace: kubernetes-mcp
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
