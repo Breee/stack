@@ -74,6 +74,7 @@ secrets:
 	$(KUBECTL) -n litellm create secret generic litellm-env --from-literal=OPENROUTER_API_KEY="$$OPENROUTER_API_KEY" \
 	  --from-literal=GENERIC_CLIENT_SECRET="$$LITELLM_CLIENT_SECRET" \
 	  --from-literal=MCP_GRAFANA_TOKEN="$$MCP_GRAFANA_SERVER_TOKEN" \
+	  --from-literal=GITLAB_MCP_TOKEN="$$GITLAB_MCP_TOKEN" \
 	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n pocket-id create secret generic pocket-id-secrets \
 	  --from-literal=ENCRYPTION_KEY="$$POCKET_ID_ENCRYPTION_KEY" \
