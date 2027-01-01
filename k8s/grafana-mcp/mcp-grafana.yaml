@@ -1,7 +1,7 @@
 # mcp-grafana 2.10.0, streamable-http, read-only: --disable-write --disable-api.
 # Identity: Grafana Viewer service account token (out-of-band Secret mcp-grafana-secrets,
 # created by `make secrets`; never in git). Caller auth: MCP_GRAFANA_SERVER_TOKEN.
-# Image: docker.io/grafana/mcp-grafana:2.10.0 (amd64 digest pinned; runs as named user mcp-grafana).
+# Image: docker.io/grafana/mcp-grafana:2.10.0 (amd64 digest pinned). Image user mcp-grafana is uid 1000 gid 999 (checked in image).
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: mcp-grafana, namespace: grafana }
@@ -11,7 +11,7 @@ spec:
   template:
     metadata: { labels: { app: mcp-grafana } }
     spec:
-      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 999, seccompProfile: { type: RuntimeDefault } }
       automountServiceAccountToken: false
       containers:
         - name: mcp-grafana
