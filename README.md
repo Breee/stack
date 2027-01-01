@@ -63,6 +63,7 @@ make setup
    `k8s/apps/argocd.yaml` (no versions in the Makefile).
 5. Applies `k8s/root.yaml`. Argo CD then installs and manages everything,
    including traefik and itself.
+   Order for the MCP backends: `make secrets` (adds `MCP_GRAFANA_SERVER_TOKEN`), then `make grafana-mcp-sa` (creates the Grafana Viewer SA and Secret `grafana/mcp-grafana-secrets`) before Argo syncs `grafana-mcp`; the Secret must exist first or the mcp-grafana pod crash-loops.
 6. `make pocket-id-config`: once Pocket ID is running, provisions the `admins`
    group and Argo CD/Traefik OIDC clients from the existing machine secrets.
    Before initial enrollment it prints the setup URL instead; rerun `make setup`

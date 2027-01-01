@@ -52,6 +52,7 @@ secrets:
 	grep -q '^POCKET_ID_DB_PASSWORD=' $(SECRETS) || echo "POCKET_ID_DB_PASSWORD='$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^POCKET_ID_API_KEY=' $(SECRETS) || echo "POCKET_ID_API_KEY='$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^GRAFANA_CLIENT_SECRET=' $(SECRETS) || echo "GRAFANA_CLIENT_SECRET='$$(openssl rand -hex 24)'" >> $(SECRETS); \
+	grep -q '^MCP_GRAFANA_SERVER_TOKEN=' $(SECRETS) || echo "MCP_GRAFANA_SERVER_TOKEN='$$(openssl rand -hex 24)'" >> $(SECRETS); \
 	grep -q '^GRAFANA_ADMIN_PASSWORD=' $(SECRETS) || echo "GRAFANA_ADMIN_PASSWORD='$$(openssl rand -hex 16)'" >> $(SECRETS); \
 	grep -q '^OPENROUTER_API_KEY=' $(SECRETS) || { [ -n "$$OPENROUTER_API_KEY" ] || { echo "export OPENROUTER_API_KEY once for make secrets" >&2; exit 1; }; \
 	  echo "OPENROUTER_API_KEY='$$OPENROUTER_API_KEY'" >> $(SECRETS); }
@@ -61,6 +62,10 @@ secrets:
 	  --dry-run=client -o yaml | $(KUBECTL) label --local -f - app.kubernetes.io/part-of=argocd -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n traefik create secret generic traefik-oidc --from-literal=clientSecret="$$TRAEFIK_CLIENT_SECRET" \
 	  --from-literal=sessionSecret="$$TRAEFIK_SESSION_SECRET" --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
+	$(KUBECTL) -n grafana create secret generic mcp-grafana-secrets \
+	  --from-literal=GRAFANA_SERVICE_ACCOUNT_TOKEN="$$GRAFANA_MCP_SA_TOKEN" \
+	  --from-literal=MCP_GRAFANA_SERVER_TOKEN="$$MCP_GRAFANA_SERVER_TOKEN" \
+	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n litellm create secret generic litellm-master-key-secret --from-literal=master-key="$$LITELLM_MASTER_KEY" \
 	  --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; \
 	$(KUBECTL) -n litellm create secret generic litellm-writer-secret --from-literal=username=litellm \
@@ -112,3 +117,7 @@ recreate:
 
 destroy:
 	kind delete cluster --name stack
+
+.PHONY: grafana-mcp-sa
+grafana-mcp-sa: ## Create Grafana Viewer SA + mcp-grafana Secret (out-of-band)
+	@set -a; . $(SECRETS); set +a; ./k8s/grafana-mcp/create-viewer-sa.sh

@@ -93,3 +93,16 @@ resources:
     memory: 128Mi
   limits:
     memory: 384Mi
+
+# Read-only Prometheus datasource for mcp-grafana (minimal test Prometheus in monitoring).
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        url: http://prometheus.monitoring.svc.cluster.local:9090
+        access: proxy
+        isDefault: true
+        editable: false
